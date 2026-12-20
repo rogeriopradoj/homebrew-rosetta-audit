@@ -112,7 +112,8 @@ out=$(env -u HOME "$cli" --path "$tmp/Intel.app")
 [[ $out == *'Total=1'* && $out == *'Intel.app'* ]]
 # Never traverse the system root, even if this guard regresses.
 root_probe() (
-    # shellcheck disable=SC2329
+    # Invoked indirectly by the sourced CLI.
+    # shellcheck disable=SC2317,SC2329
     find() { echo 'unexpected traversal'; return 1; }
     set +e
     # shellcheck source=/dev/null
@@ -152,7 +153,7 @@ out=$($cli --intel-only --path "$fixture")
 # Run the actual CLI in a subshell with only pkgutil replaced.
 mock_scan() (
     # Called by the sourced CLI.
-    # shellcheck disable=SC2329
+    # shellcheck disable=SC2317,SC2329
     pkgutil() {
         case $1 in
             --pkg-info)

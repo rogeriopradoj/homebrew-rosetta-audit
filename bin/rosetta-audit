@@ -22,7 +22,7 @@ while (($#)); do
         --intel-only) intel=1 ;;
         --intel-details) intel=1; details=1 ;;
         --path)
-            (($# >= 2)) && [[ -n $2 && $2 != -* ]] || invalid
+            if (($# < 2)) || [[ -z $2 || $2 == -* ]]; then invalid; fi
             case $2 in
                 /*) roots+=("$2") ;;
                 *) roots+=("$PWD/$2") ;;
