@@ -111,26 +111,89 @@ cask_links() {
     done < <(find -x "$room" -maxdepth 4 -iname '*.app' -prune -type l -print0)
 }
 
-installed_links() {
+# Only accept literal package IDs from uninstall metadata. Never run cask code.
+package_ids() {
+    plutil -extract "$2.0.uninstall" xml1 -o - "$1" 2>/dev/null |
+        awk '
+            /<key>pkgutil<\/key>/ { wanted=1; next }
+            /<key>|<\/array>|<\/dict>/ { wanted=0 }
+            wanted && /<string>[A-Za-z0-9][A-Za-z0-9._+-]*<\/string>/ {
+                sub(/^.*<string>/, ""); sub(/<\/string>.*$/, ""); print
+            }'
+}
+
+# Resolve the installation prefix before comparing complete plist paths.
+package_paths() {
+    local id=$1 token=$2 info prefix
+    info=$(pkgutil --pkg-info "$id" 2>/dev/null) || return 0
+    [[ $info == "package-id: $id"$'\n'* && $info == *$'\nvolume: /\n'* ]] || return 0
+    [[ $info == *$'\nlocation: '* ]] || return 0
+    prefix=$(printf '%s\n' "$info" | sed -n 's/^location: //p')
+    prefix=${prefix#/}
+    pkgutil --files "$id" | awk '/\.app\/(Contents\/)?Info\.plist$/ {print}' |
+        while IFS= read -r file; do
+            printf '%s\0%s\0%s\0' "/${prefix:+${prefix%/}/}${file#./}" "$token" "$id"
+        done
+}
+
+cask_packages() {
+    local room=$1 receipt metadata token key id
+    [[ -d $room && ! -L $room ]] || return 0
+    while IFS= read -r -d '' receipt; do
+        token=${receipt#"$room"/}
+        token=${token%%/*}
+        metadata=$room/$token/.metadata
+        if [[ $receipt == "$metadata/INSTALL_RECEIPT.json" ]]; then
+            key=uninstall_artifacts
+        elif [[ ! -e $metadata/INSTALL_RECEIPT.json && $receipt == "$metadata/"*/*/Casks/"$token.json" ]]; then
+            key=artifacts
+        else
+            continue
+        fi
+        while IFS= read -r id; do
+            package_paths "$id" "$token"
+        done < <(package_ids "$receipt" "$key")
+    done < <(find -x "$room" -maxdepth 6 -name '*.app' -prune -o -type f \
+        \( -path '*/.metadata/INSTALL_RECEIPT.json' -o -path '*/.metadata/*/*/Casks/*.json' \) -print0)
+}
+
+display_path() {
+    local path=$1
+    if [[ $path == "$HOME/"* ]]; then path=\~"/${path#"$HOME/"}"; fi
+    display_text "$path"
+}
+
+display_text() {
+    if [[ $1 == *[[:cntrl:]]* ]]; then printf '%q' "$1"; else printf '%s' "$1"; fi
+}
+
+installed_records() {
     if [[ -n ${ROSETTA_AUDIT_CASKROOM-} ]]; then
-        cask_links "$ROSETTA_AUDIT_CASKROOM"
+        "$1" "$ROSETTA_AUDIT_CASKROOM"
     else
-        cask_links /opt/homebrew/Caskroom
-        cask_links /usr/local/Caskroom
+        "$1" /opt/homebrew/Caskroom
+        "$1" /usr/local/Caskroom
     fi
 }
 
 intel_details() {
-    local version id pkg source='' i
+    local version id pkg matched='' source='' i
     version=$(plutil -extract CFBundleShortVersionString raw "$plist" 2>/dev/null) || version=''
     if [[ -z $version ]]; then
         version=$(plutil -extract CFBundleVersion raw "$plist" 2>/dev/null) || version=''
     fi
     id=$(plutil -extract CFBundleIdentifier raw "$plist" 2>/dev/null) || id=''
-    printf '  version=%q executable=%q\n' "${version:-unknown}" "$name"
+    printf '  version=%s executable=%s\n' "$(display_text "${version:-unknown}")" "$(display_text "$name")"
     for ((i=0; i<${#destinations[@]}; i++)); do
         if [[ ${destinations[i]} == "$app" ]]; then
             printf '  Caskroom link: %q\n' "${tokens[i]}"
+            source=1
+        fi
+    done
+    for ((i=0; i<${#paths[@]}; i++)); do
+        if [[ ${paths[i]} == "$plist" ]]; then
+            printf '  Cask + receipt: %q (%q)\n' "${casks[i]}" "${ids[i]}"
+            matched=${ids[i]}
             source=1
         fi
     done
@@ -144,25 +207,31 @@ intel_details() {
         source=1
     fi
     if pkg=$(pkgutil --file-info "$plist" | awk '/^pkgid: / {print substr($0,8)}'); then
-        if [[ -n $pkg ]]; then
-            printf '  Installer receipt: %q\n' "$pkg"
+        if [[ -n $pkg && $pkg != "$matched" ]]; then
+            printf '  Installer receipt: %s\n' "$(display_text "$pkg")"
             source=1
         fi
     else
         echo '  Installer receipt lookup unavailable'
     fi
-    if [[ -z $source ]]; then echo '  Origin unverified'; fi
+    if [[ -z $source ]]; then echo '  Origin unverified'; ((unresolved+=1)); fi
 }
 
 scan() {
     local app kind reason plist name total=0 native=0 universal=0 x86=0 legacy=0 scripts=0 unknown=0
+    local paths=() casks=() ids=() pkg unresolved=0
     local destinations=() tokens=() dest token
     if ((details)); then
         echo 'Installation clues are partial. Missing records do not imply manual installation.'
         while IFS= read -r -d '' dest && IFS= read -r -d '' token; do
             destinations+=("$dest")
             tokens+=("$token")
-        done < <(installed_links)
+        done < <(installed_records cask_links)
+        while IFS= read -r -d '' dest && IFS= read -r -d '' token && IFS= read -r -d '' pkg; do
+            paths+=("$dest")
+            casks+=("$token")
+            ids+=("$pkg")
+        done < <(installed_records cask_packages)
     fi
     while IFS= read -r -d '' app; do
         ((total++))
@@ -174,14 +243,17 @@ scan() {
             intel) ((x86++)) ;;
             i386) ((legacy++)) ;;
             script) ((scripts++)) ;;
-            unknown) ((unknown++)); printf 'unknown    %q (%s)\n' "$app" "$reason"; continue ;;
+            unknown) ((unknown++)); printf 'unknown    %s (%s)\n' "$(display_path "$app")" "$reason"; continue ;;
         esac
         if (( ! intel )) || [[ $kind == intel || $kind == i386 ]]; then
-            printf '%-10s %q\n' "$kind" "$app"
+            printf '%-10s %s\n' "$kind" "$(display_path "$app")"
             if ((details)); then intel_details; fi
         fi
     done
     printf '\nIntel main executables: %d | Scripts: %d | Unresolved: %d\n' "$((x86+legacy))" "$scripts" "$unknown"
+    if ((details)); then
+        printf 'Installation clues: %d | Origin unverified: %d\n' "$((x86+legacy-unresolved))" "$unresolved"
+    fi
     echo "Total=$total arm64=$native universal=$universal intel=$x86 i386=$legacy script=$scripts unknown=$unknown"
     ((unknown == 0))
 }

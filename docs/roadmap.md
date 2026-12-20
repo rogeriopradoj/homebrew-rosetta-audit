@@ -11,13 +11,16 @@
 
 ## First release checklist
 
-Confirm repository ownership, author identity and package name.
-After publication approval, tag the tested main commit v0.1.0 and
-publish release notes. Compute SHA-256 from the actual tagged archive.
-In a follow-up commit add Formula/rosetta-audit.rb to this same tap
-(rogeriopradoj/rosetta-audit). Use the fixed archive URL, verified digest,
-MIT license, macOS requirement and bin.install "bin/rosetta-audit".
-Test the installed command on a generated script bundle and assert
-script=1. Review brew style and brew audit. Obtain installation approval
-before installing and running brew test. Document installation only
-after the qualified formula has passed.
+Follow the [acceptance gates](acceptance.md). The intended tap is
+`rogeriopradoj/rosetta-audit`. Prepare the source asset from a clean
+reviewed commit before committing the formula. Record the source commit
+with the private build and retain the exact compressed file.
+
+```sh
+mkdir -p dist
+git archive --prefix=rosetta-audit-0.1.0/ HEAD bin/rosetta-audit LICENSE README.md docs | gzip -n > dist/rosetta-audit-0.1.0.tar.gz
+shasum -a 256 dist/rosetta-audit-0.1.0.tar.gz
+```
+
+The formula targets a versioned release asset. If source changes, rebuild
+before release and update the checksum. Never replace a published asset.

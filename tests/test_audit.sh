@@ -133,4 +133,41 @@ check_scan 0 'CrossOver launcher' --intel-details --path "$fixture"
 check_scan 1 'unknown=1' --intel-details --path "$fixture" --path "$tmp/Incomplete.app"
 out=$($cli --intel-only --path "$fixture")
 [[ $out != *version=* && $out != *'Caskroom link'* ]]
+
+# Run the actual CLI in a subshell with only pkgutil replaced.
+mock_scan() (
+    # Called by the sourced CLI.
+    # shellcheck disable=SC2329
+    pkgutil() {
+        case $1 in
+            --pkg-info)
+                printf 'package-id: %s\nvolume: /\nlocation: %s\n' "$2" "${tmp#/}" ;;
+            --files)
+                case $2 in
+                    org.example.editor) echo 'Intel.app/Contents/Info.plist' ;;
+                    org.example.other) echo 'Other/Intel.app/Contents/Info.plist' ;;
+                    *) echo 'Intel.app/Contents/Info.plist' ;;
+                esac ;;
+            --file-info) return 0 ;;
+        esac
+    }
+    set +e
+    # shellcheck source=/dev/null
+    source "$cli" --intel-details --path "$fixture"
+)
+meta=$ROSETTA_AUDIT_CASKROOM/editor/.metadata
+mkdir -p "$meta/1/20260101/Casks"
+legacy="$meta/1/20260101/Casks/editor.json"
+echo '{"artifacts":[{"uninstall":[{"pkgutil":"org.example.editor"}]}]}' > "$legacy"
+out=$(mock_scan)
+[[ $out == *'Cask + receipt: editor (org.example.editor)'* ]]
+receipt="$meta/INSTALL_RECEIPT.json"
+echo '{"uninstall_artifacts":[{"uninstall":[{"pkgutil":["org.example.other","org.*"]}]}]}' > "$receipt"
+out=$(mock_scan)
+[[ $out != *'Cask + receipt:'* ]]
+echo '{"uninstall_artifacts":[{"uninstall":[{"pkgutil":["org.example.other","org.example.editor"]}]}]}' > "$receipt"
+out=$(mock_scan)
+[[ $out == *'Cask + receipt: editor (org.example.editor)'* && $out != *org.example.other* ]]
+[[ $out == *'Installation clues: 1 | Origin unverified: 0'* ]]
+check_scan 0 'ARM test ü.app' --path "$tmp/ARM test ü.app"
 echo PASS

@@ -53,9 +53,18 @@ executable name and any of these local clues:
 - Exact destination of a Homebrew app link in a standard Caskroom,
   up to four levels deep. Set `ROSETTA_AUDIT_CASKROOM` to an absolute
   path ending in /Caskroom to replace both standard locations.
+- A cask and package receipt match when a literal package ID from the
+  first uninstall artifact maps to the exact plist path on the startup
+  volume. Legacy cask JSON is consulted only without a current receipt.
+  Patterns and unsupported metadata are skipped.
 - Installer package IDs returned by `pkgutil --file-info` for the plist.
 - Presence of an App Store receipt file, without reading its contents.
 - A CrossOver launcher bundle ID. This identifies the launcher only.
+
+Paths preserve spaces and Unicode. Home paths use a tilde and control
+characters are escaped. The installation summary counts each Intel bundle
+once, even when several clues apply. A match indicates recorded ownership,
+not proof that the current executable came from that installer.
 
 The option consults local installation records even for a restricted
 app path. It never invokes Homebrew. Receipts can be stale and package-based
@@ -77,4 +86,4 @@ The CI workflow runs ShellCheck on Ubuntu and synthetic tests with
 the system Bash on macOS. It does not scan the runner's applications
 or publish reports.
 
-[Roadmap and packaging](docs/roadmap.md) · MIT
+[Release checks](docs/acceptance.md) · [Roadmap and packaging](docs/roadmap.md) · MIT
