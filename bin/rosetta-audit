@@ -1,0 +1,118 @@
+#!/bin/bash
+set -u
+export LC_ALL=C
+usage() {
+    echo 'Usage: rosetta-audit [--quick] [--intel-only] [--path DIR]...
+       rosetta-audit --help | --version
+Inspect main executables in /Applications and ~/Applications.
+Explicit paths replace defaults. Intel filtering preserves unknowns and totals.'
+}
+invalid() { usage >&2; exit 2; }
+case ${1-} in --version|--help|-h) (($# == 1)) || invalid ;; esac
+OPT=${1-}
+intel=0
+roots=()
+while (($#)); do
+    case $1 in
+        --help|-h) [[ $OPT == "$1" ]] || invalid; usage; exit ;;
+        --version) [[ $OPT == "$1" ]] || invalid; echo 'rosetta-audit 0.1.0'; exit ;;
+        --quick) ;;
+        --intel-only) intel=1 ;;
+        --path)
+            (($# >= 2)) && [[ -n $2 && $2 != -* ]] || invalid
+            case $2 in
+                /*) roots+=("$2") ;;
+                *) roots+=("$PWD/$2") ;;
+            esac
+            shift ;;
+        *) invalid ;;
+    esac
+    shift
+done
+[[ $OSTYPE == darwin* ]] || { echo 'Requires macOS' >&2; exit 2; }
+brew=$(type -P brew || echo 'not found on PATH')
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+arm=$(sysctl -n hw.optional.arm64 2>/dev/null || echo unknown)
+translated=$(sysctl -n sysctl.proc_translated 2>/dev/null || echo unknown)
+printf 'Hardware ARM64=%s  Process=%s  Translated=%s  Homebrew=%q\n' "$arm" "$(uname -m)" "$translated" "$brew"
+if [[ $arm == 0 ]]; then
+    echo 'Intel Mac: Rosetta migration applies to Apple silicon.'
+fi
+if ((${#roots[@]} == 0)); then
+    roots=(/Applications)
+    if [[ -d $HOME/Applications ]]; then roots+=("$HOME/Applications"); fi
+fi
+
+inspect() {
+    local base_dir base=$1/Contents name binary info
+    kind=unknown
+    reason='missing or linked bundle metadata'
+    [[ ! -L $base && ! -L $base/Info.plist && -f $base/Info.plist ]] || return
+    reason='invalid CFBundleExecutable'
+    name=$(plutil -extract CFBundleExecutable raw -expect string "$base/Info.plist" 2>/dev/null) || return
+    case $name in
+        Resources/*) base_dir=$base/Resources; name=${name#Resources/} ;;
+        *) base_dir=$base/MacOS ;;
+    esac
+    [[ -n $name && $name != */* && $name != . && $name != .. ]] || return
+    binary=$base_dir/$name
+    reason='missing, unreadable or linked executable'
+    [[ ! -L $base_dir && ! -L $binary && -f $binary && -r $binary ]] || return
+    reason='file failed'
+    info=$(file -b - < "$binary") || return
+    reason='unrecognized format'
+    case $info in
+        Mach-O*)
+            # stdin keeps paths out of multiline universal descriptions.
+            case $info in
+                *arm64*)
+                    case $info in
+                        *x86_64*|*i386*) kind=universal ;;
+                        *) kind=arm64 ;;
+                    esac ;;
+                *x86_64*) kind=intel ;;
+                *i386*) kind=i386 ;;
+            esac ;;
+        *script*) kind=script ;;
+    esac
+}
+
+scan() {
+    local app kind reason total=0 native=0 universal=0 x86=0 legacy=0 scripts=0 unknown=0
+    while IFS= read -r -d '' app; do
+        ((total++))
+        if ((total % 100 == 0)); then echo "Scanning bundle $total..." >&2; fi
+        inspect "$app"
+        case $kind in
+            arm64) ((native++)) ;;
+            universal) ((universal++)) ;;
+            intel) ((x86++)) ;;
+            i386) ((legacy++)) ;;
+            script) ((scripts++)) ;;
+            unknown) ((unknown++)); printf 'unknown    %q (%s)\n' "$app" "$reason"; continue ;;
+        esac
+        if (( ! intel )) || [[ $kind == intel || $kind == i386 ]]; then
+            printf '%-10s %q\n' "$kind" "$app"
+        fi
+    done
+    echo "Total=$total arm64=$native universal=$universal intel=$x86 i386=$legacy script=$scripts unknown=$unknown"
+    ((unknown == 0))
+}
+
+discover() {
+    local root failed=0
+    for root in "${roots[@]}"; do
+        while [[ $root != / && $root == */ ]]; do root=${root%/}; done
+        if [[ ! -d $root || -L $root || $root == / ]]; then
+            printf 'Skipped invalid root %q\n' "$root" >&2
+            failed=1
+            continue
+        fi
+        find -s -x "$root" -type d -iname '*.app' -prune -print0 || failed=1
+    done
+    return "$failed"
+}
+
+echo 'Main executables only. Architecture does not establish Rosetta use or compatibility.'
+set -o pipefail
+discover | scan || { echo 'Partial audit: review errors and unknowns.' >&2; exit 1; }
