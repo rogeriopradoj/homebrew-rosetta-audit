@@ -31,4 +31,4 @@ jobs:
           /bin/bash -n tests/test_audit.sh
           /bin/bash tests/test_audit.sh
       - name: Check Homebrew formula syntax
-        run: /usr/bin/ruby -c packaging/rosetta-audit.rb.in
+        run: /usr/bin/ruby -c Formula/rosetta-audit.rb

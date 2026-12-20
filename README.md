@@ -1,7 +1,18 @@
 # Rosetta Audit
 
-An offline Apple silicon migration scanner for macOS. Version 0.1.0 is in
-development. Run from this checkout with the system Bash 3.2.
+An offline Apple silicon migration scanner for macOS.
+
+## Homebrew
+
+```sh
+brew install rogeriopradoj/rosetta-audit/rosetta-audit
+rosetta-audit --quick
+```
+
+## From source
+
+Download the [v0.1.0 release](https://github.com/rogeriopradoj/homebrew-rosetta-audit/releases/tag/v0.1.0)
+or use this checkout. Run with the macOS system Bash 3.2.
 
 ```sh
 bin/rosetta-audit
