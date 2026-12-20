@@ -109,4 +109,28 @@ check_scan 1 'Skipped invalid root' --path "$tmp/loop/"
 check_scan 2 'Usage' --quick --version
 check_scan 2 'Usage' --path --quick
 check_scan 2 'Usage' --bad-option
+
+export ROSETTA_AUDIT_CASKROOM=/
+check_scan 2 'absolute path' --intel-details --path "$tmp/Intel.app"
+export ROSETTA_AUDIT_CASKROOM="$tmp/Caskroom"
+fixture="$tmp/Intel.app"
+plist="$fixture/Contents/Info.plist"
+plutil -insert CFBundleVersion -string 42 "$plist"
+check_scan 0 'version=42 executable=Main' --intel-details --path "$fixture"
+plutil -insert CFBundleShortVersionString -string 1.2 "$plist"
+mkdir -p "$ROSETTA_AUDIT_CASKROOM/sample/1.2/subdir"
+ln -s "$tmp/elsewhere/Intel.app" "$ROSETTA_AUDIT_CASKROOM/sample/1.2/Intel.app"
+check_scan 0 'Origin unverified' --intel-details --path "$fixture"
+ln -s "$fixture" "$ROSETTA_AUDIT_CASKROOM/sample/1.2/subdir/Intel.app"
+out=$($cli --intel-details --path "$fixture" --path "$tmp/Both.app")
+[[ $out == *'Caskroom link: sample'* && $out == *'version=1.2 executable=Main'* ]]
+[[ $out == *'Intel main executables: 1'* && $out != *Both.app* && $out == *'Total=2'* ]]
+mkdir "$fixture/Contents/_MASReceipt"
+touch "$fixture/Contents/_MASReceipt/receipt"
+check_scan 0 'App Store receipt present' --intel-details --path "$fixture"
+plutil -insert CFBundleIdentifier -string com.codeweavers.CrossOverHelper.example "$plist"
+check_scan 0 'CrossOver launcher' --intel-details --path "$fixture"
+check_scan 1 'unknown=1' --intel-details --path "$fixture" --path "$tmp/Incomplete.app"
+out=$($cli --intel-only --path "$fixture")
+[[ $out != *version=* && $out != *'Caskroom link'* ]]
 echo PASS

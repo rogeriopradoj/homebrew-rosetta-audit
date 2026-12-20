@@ -6,6 +6,7 @@ development. Run from this checkout with the system Bash 3.2.
 ```sh
 bin/rosetta-audit
 bin/rosetta-audit --quick --intel-only
+bin/rosetta-audit --intel-details
 bin/rosetta-audit --path "/Applications/Example.app" --path ./Samples
 bin/rosetta-audit --help
 bin/rosetta-audit --version
@@ -43,6 +44,26 @@ binary integrity or future compatibility. Helpers, unrelated nested apps,
 drivers and plugins are outside quick mode. The Intel filter keeps
 unknowns visible and totals include all inspected bundles.
 
+### Installation clues
+
+`--intel-details` filters to Intel and unresolved rows. For Intel
+executables it prints the declared version (falling back to the build),
+executable name and any of these local clues:
+
+- Exact destination of a Homebrew app link in a standard Caskroom,
+  up to four levels deep. Set `ROSETTA_AUDIT_CASKROOM` to an absolute
+  path ending in /Caskroom to replace both standard locations.
+- Installer package IDs returned by `pkgutil --file-info` for the plist.
+- Presence of an App Store receipt file, without reading its contents.
+- A CrossOver launcher bundle ID. This identifies the launcher only.
+
+The option consults local installation records even for a restricted
+app path. It never invokes Homebrew. Receipts can be stale and package-based
+casks can lack app links or searchable plist receipts. An unverified
+origin means these checks were inconclusive. Version strings can differ
+from package versions. Treat scripts and launchers as separate runtime
+investigations before planning migrations.
+
 Exit 0 means the requested scan completed without unknowns, even if Intel
 items were found. Exit 1 indicates partial coverage. Exit 2 indicates
 invalid usage or an unsupported platform. Progress goes to stderr.
@@ -51,5 +72,9 @@ Tested locally on macOS 27.3 on Apple silicon. Intel hosts remain untested.
 Run `/bin/bash tests/test_audit.sh` for generated fixtures. For issues,
 share a synthetic reproduction and redacted counts. Output includes local
 paths and may reveal personal information.
+
+The CI workflow runs ShellCheck on Ubuntu and synthetic tests with
+the system Bash on macOS. It does not scan the runner's applications
+or publish reports.
 
 [Roadmap and packaging](docs/roadmap.md) · MIT

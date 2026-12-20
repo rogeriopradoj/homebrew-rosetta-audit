@@ -1,0 +1,32 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check shell scripts
+        run: shellcheck bin/rosetta-audit tests/test_audit.sh
+
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate with the macOS system shell
+        run: |
+          /bin/bash -n bin/rosetta-audit
+          /bin/bash -n tests/test_audit.sh
+          /bin/bash tests/test_audit.sh

@@ -2,15 +2,17 @@
 set -u
 export LC_ALL=C
 usage() {
-    echo 'Usage: rosetta-audit [--quick] [--intel-only] [--path DIR]...
+    echo 'Usage: rosetta-audit [--quick] [--intel-only] [--intel-details] [--path DIR]...
        rosetta-audit --help | --version
 Inspect main executables in /Applications and ~/Applications.
-Explicit paths replace defaults. Intel filtering preserves unknowns and totals.'
+Explicit paths replace defaults. Intel filtering preserves unknowns and totals.
+--intel-details adds version, executable and local installation clues for Intel rows.'
 }
 invalid() { usage >&2; exit 2; }
 case ${1-} in --version|--help|-h) (($# == 1)) || invalid ;; esac
 OPT=${1-}
 intel=0
+details=0
 roots=()
 while (($#)); do
     case $1 in
@@ -18,6 +20,7 @@ while (($#)); do
         --version) [[ $OPT == "$1" ]] || invalid; echo 'rosetta-audit 0.1.0'; exit ;;
         --quick) ;;
         --intel-only) intel=1 ;;
+        --intel-details) intel=1; details=1 ;;
         --path)
             (($# >= 2)) && [[ -n $2 && $2 != -* ]] || invalid
             case $2 in
@@ -30,6 +33,10 @@ while (($#)); do
     shift
 done
 [[ $OSTYPE == darwin* ]] || { echo 'Requires macOS' >&2; exit 2; }
+if ((details)) && [[ -n ${ROSETTA_AUDIT_CASKROOM-} ]]; then
+    [[ $ROSETTA_AUDIT_CASKROOM == /* && ${ROSETTA_AUDIT_CASKROOM##*/} == Caskroom ]] ||
+        { echo 'Expected an absolute path ending in /Caskroom' >&2; exit 2; }
+fi
 brew=$(type -P brew || echo 'not found on PATH')
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 arm=$(sysctl -n hw.optional.arm64 2>/dev/null || echo unknown)
@@ -44,7 +51,7 @@ if ((${#roots[@]} == 0)); then
 fi
 
 inspect() {
-    local base_dir='' base=$1/Contents name binary info plist target inner
+    local base_dir='' base=$1/Contents binary info target inner
     kind=unknown
     reason='missing or linked bundle metadata'
     [[ ! -L $base ]] || return
@@ -93,8 +100,70 @@ inspect() {
     esac
 }
 
+# Match the recorded destination, never just an app name. Do not run brew.
+cask_links() {
+    local room=$1 link token
+    [[ -d $room && ! -L $room ]] || return 0
+    while IFS= read -r -d '' link; do
+        token=${link#"$room"/}
+        token=${token%%/*}
+        printf '%s\0%s\0' "$(readlink "$link")" "$token"
+    done < <(find -x "$room" -maxdepth 4 -iname '*.app' -prune -type l -print0)
+}
+
+installed_links() {
+    if [[ -n ${ROSETTA_AUDIT_CASKROOM-} ]]; then
+        cask_links "$ROSETTA_AUDIT_CASKROOM"
+    else
+        cask_links /opt/homebrew/Caskroom
+        cask_links /usr/local/Caskroom
+    fi
+}
+
+intel_details() {
+    local version id pkg source='' i
+    version=$(plutil -extract CFBundleShortVersionString raw "$plist" 2>/dev/null) || version=''
+    if [[ -z $version ]]; then
+        version=$(plutil -extract CFBundleVersion raw "$plist" 2>/dev/null) || version=''
+    fi
+    id=$(plutil -extract CFBundleIdentifier raw "$plist" 2>/dev/null) || id=''
+    printf '  version=%q executable=%q\n' "${version:-unknown}" "$name"
+    for ((i=0; i<${#destinations[@]}; i++)); do
+        if [[ ${destinations[i]} == "$app" ]]; then
+            printf '  Caskroom link: %q\n' "${tokens[i]}"
+            source=1
+        fi
+    done
+    if [[ $id == com.codeweavers.CrossOverHelper.* ]]; then
+        echo '  CrossOver launcher (bundle ID)'
+        source=1
+    fi
+    if [[ ! -L $app/Contents/_MASReceipt && ! -L $app/Contents/_MASReceipt/receipt &&
+          -f $app/Contents/_MASReceipt/receipt ]]; then
+        echo '  App Store receipt present'
+        source=1
+    fi
+    if pkg=$(pkgutil --file-info "$plist" | awk '/^pkgid: / {print substr($0,8)}'); then
+        if [[ -n $pkg ]]; then
+            printf '  Installer receipt: %q\n' "$pkg"
+            source=1
+        fi
+    else
+        echo '  Installer receipt lookup unavailable'
+    fi
+    if [[ -z $source ]]; then echo '  Origin unverified'; fi
+}
+
 scan() {
-    local app kind reason total=0 native=0 universal=0 x86=0 legacy=0 scripts=0 unknown=0
+    local app kind reason plist name total=0 native=0 universal=0 x86=0 legacy=0 scripts=0 unknown=0
+    local destinations=() tokens=() dest token
+    if ((details)); then
+        echo 'Installation clues are partial. Missing records do not imply manual installation.'
+        while IFS= read -r -d '' dest && IFS= read -r -d '' token; do
+            destinations+=("$dest")
+            tokens+=("$token")
+        done < <(installed_links)
+    fi
     while IFS= read -r -d '' app; do
         ((total++))
         if ((total % 100 == 0)); then echo "Scanning bundle $total..." >&2; fi
@@ -109,8 +178,10 @@ scan() {
         esac
         if (( ! intel )) || [[ $kind == intel || $kind == i386 ]]; then
             printf '%-10s %q\n' "$kind" "$app"
+            if ((details)); then intel_details; fi
         fi
     done
+    printf '\nIntel main executables: %d | Scripts: %d | Unresolved: %d\n' "$((x86+legacy))" "$scripts" "$unknown"
     echo "Total=$total arm64=$native universal=$universal intel=$x86 i386=$legacy script=$scripts unknown=$unknown"
     ((unknown == 0))
 }
