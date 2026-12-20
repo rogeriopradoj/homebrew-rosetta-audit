@@ -2,7 +2,7 @@ class RosettaAudit < Formula
   desc "Inspect macOS apps for Intel-only main executables"
   homepage "https://github.com/rogeriopradoj/homebrew-rosetta-audit"
   url "https://github.com/rogeriopradoj/homebrew-rosetta-audit/releases/download/v0.1.0/rosetta-audit-0.1.0.tar.gz"
-  sha256 "a765107cf2bdb35dd572f77a09fad779901b989c368e415e0a4aff9596553376"
+  sha256 "0b6f16bfc22958946be2a63deedd6e537933d3bbe42e68f372ddaecf53ce1e18"
   license "MIT"
 
   depends_on :macos
