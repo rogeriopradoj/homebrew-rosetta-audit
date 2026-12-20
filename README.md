@@ -19,7 +19,12 @@ the first .app. Use trusted roots without symlink ancestors.
 
 The scanner reads Contents/Info.plist with plutil, then inspects the
 declared executable under Contents/MacOS or an explicit Resources/ path
-with file. It never launches apps, installs tools or saves reports.
+with file. If that plist is absent, a root Info.plist can declare
+the executable under Contents/MacOS. For iOS-style wrappers without
+Contents, the scanner reads the WrappedBundle link text and accepts
+only a direct Wrapper/Name.app folder. It reads the inner Info.plist
+and executable directly, rejecting linked directories or files.
+The outer app counts once. It never launches apps, installs tools or saves reports.
 The header shows ARM64 hardware support, the process environment,
 the sysctl translation flag (1 means translated) and brew on PATH.
 Restricted environments may report unknown.
@@ -34,8 +39,8 @@ Restricted environments may report unknown.
 | unknown | Missing, linked, unreadable or unsupported layout or format |
 
 These are file signature hints. They cannot establish actual Rosetta use,
-binary integrity or future compatibility. Helpers, embedded apps, drivers,
-plugins and iOS wrappers are outside quick mode. The Intel filter keeps
+binary integrity or future compatibility. Helpers, unrelated nested apps,
+drivers and plugins are outside quick mode. The Intel filter keeps
 unknowns visible and totals include all inspected bundles.
 
 Exit 0 means the requested scan completed without unknowns, even if Intel

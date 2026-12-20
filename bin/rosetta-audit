@@ -44,16 +44,32 @@ if ((${#roots[@]} == 0)); then
 fi
 
 inspect() {
-    local base_dir base=$1/Contents name binary info
+    local base_dir='' base=$1/Contents name binary info plist target inner
     kind=unknown
     reason='missing or linked bundle metadata'
-    [[ ! -L $base && ! -L $base/Info.plist && -f $base/Info.plist ]] || return
+    [[ ! -L $base ]] || return
+    plist=$base/Info.plist
+    if [[ ! -e $base && -L $1/WrappedBundle ]]; then
+        # Validate the link text and construct a direct, in-bundle path.
+        reason='invalid wrapped bundle'
+        target=$(readlink "$1/WrappedBundle") || return
+        inner=${target#Wrapper/}
+        [[ $target == Wrapper/*.app && $inner != */* && ! -L $1/Wrapper ]] || return
+        base_dir=$1/Wrapper/$inner
+        [[ ! -L $base_dir && -d $base_dir ]] || return
+        plist=$base_dir/Info.plist
+    elif [[ ! -L $plist && ! -e $plist && ! -L $base/MacOS && -d $base/MacOS ]]; then
+        plist=$1/Info.plist
+    fi
+    [[ ! -L $plist && -f $plist && -r $plist ]] || return
     reason='invalid CFBundleExecutable'
-    name=$(plutil -extract CFBundleExecutable raw -expect string "$base/Info.plist" 2>/dev/null) || return
-    case $name in
-        Resources/*) base_dir=$base/Resources; name=${name#Resources/} ;;
-        *) base_dir=$base/MacOS ;;
-    esac
+    name=$(plutil -extract CFBundleExecutable raw -expect string "$plist" 2>/dev/null) || return
+    if [[ -z $base_dir ]]; then
+        case $name in
+            Resources/*) base_dir=$base/Resources; name=${name#Resources/} ;;
+            *) base_dir=$base/MacOS ;;
+        esac
+    fi
     [[ -n $name && $name != */* && $name != . && $name != .. ]] || return
     binary=$base_dir/$name
     reason='missing, unreadable or linked executable'

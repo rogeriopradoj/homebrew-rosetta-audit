@@ -58,4 +58,55 @@ if out=$($cli --intel-only --path "$tmp"); then exit 1; else [[ $? == 1 ]]; fi
 [[ $out == *unknown=2* && $out != *Both.app* && $out == *Intel.app* ]]
 if $cli --path "$tmp/missing" --path "$tmp/Intel.app"; then exit 1; else [[ $? == 1 ]]; fi
 if $cli --path; then exit 1; else [[ $? == 2 ]]; fi
+check_scan() {
+    local expected=$1 pattern=$2 status=0 result
+    shift 2
+    result=$("$cli" "$@" 2>&1) || status=$?
+    if [[ $status != "$expected" || $result != *"$pattern"* ]]; then
+        printf 'Expected status %s and %s, got %s\n%s\n' "$expected" "$pattern" "$status" "$result" >&2
+        exit 1
+    fi
+}
+
+bundle Flat
+mv "$base/Info.plist" "$tmp/Flat.app/"
+printf '#!/bin/sh\nexit 0\n' > "$exe"
+check_scan 0 'script=1 unknown=0' --path "$tmp/Flat.app"
+echo broken > "$base/Info.plist"
+check_scan 1 'invalid CFBundleExecutable' --path "$tmp/Flat.app"
+
+wrapped="$tmp/Outer.app"
+inner="$wrapped/Wrapper/Inner Name.app"
+mkdir -p "$inner"
+ln -s 'Wrapper/Inner Name.app' "$wrapped/WrappedBundle"
+cp "$tmp/Intel.app/Contents/Info.plist" "$inner/Info.plist"
+thin '\014' > "$inner/Main"
+check_scan 0 'Total=1 arm64=1' --path "$wrapped"
+thin '\007' > "$inner/Main"
+check_scan 0 'intel=1' --intel-only --path "$wrapped"
+chmod 000 "$inner/Main"
+if [[ ! -r $inner/Main ]]; then
+    check_scan 1 'unreadable' --path "$wrapped"
+else
+    echo 'SKIP permission test: privileged reader' >&2
+fi
+chmod 600 "$inner/Main"
+plutil -replace CFBundleExecutable -string '../Main' "$inner/Info.plist"
+check_scan 1 'invalid CFBundleExecutable' --path "$wrapped"
+mv "$inner" "$tmp/Detached.app"
+ln -s "$tmp/Detached.app" "$inner"
+check_scan 1 'invalid wrapped bundle' --path "$wrapped"
+ln -sfn 'Wrapper/../../Detached.app' "$wrapped/WrappedBundle"
+check_scan 1 'invalid wrapped bundle' --path "$wrapped"
+mv "$wrapped/Wrapper" "$tmp/Original"
+ln -s "$tmp/Original" "$wrapped/Wrapper"
+ln -sfn 'Wrapper/Inner Name.app' "$wrapped/WrappedBundle"
+check_scan 1 'invalid wrapped bundle' --path "$wrapped"
+
+bundle Incomplete
+check_scan 1 'missing, unreadable or linked executable' --intel-only --path "$tmp/Incomplete.app"
+check_scan 1 'Skipped invalid root' --path "$tmp/loop/"
+check_scan 2 'Usage' --quick --version
+check_scan 2 'Usage' --path --quick
+check_scan 2 'Usage' --bad-option
 echo PASS

@@ -1,7 +1,8 @@
 # Development plan
 
 - 0.1.0 — Quick main-executable scan. Before release, review partial
-  coverage, test permission failures and validate on macOS CI.
+  coverage and validate on macOS CI. Local fixtures cover permission
+  failures, wrapper layouts, linked paths and incomplete bundles.
 - 0.2.0 — Group embedded components by parent and bound deep scans.
 - 0.3.0 — Separate observed translation from possible dependencies.
 - 0.4.0 — Offer opt-in migration research with dated sources.
