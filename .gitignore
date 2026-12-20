@@ -1,0 +1,8 @@
+.DS_Store
+*.log
+*.webp
+*.txt
+*.json
+CONTEXTO*
+private/
+reports/
