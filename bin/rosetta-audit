@@ -47,7 +47,7 @@ if [[ $arm == 0 ]]; then
 fi
 if ((${#roots[@]} == 0)); then
     roots=(/Applications)
-    if [[ -d $HOME/Applications ]]; then roots+=("$HOME/Applications"); fi
+    if [[ -n ${HOME-} && -d $HOME/Applications ]]; then roots+=("$HOME/Applications"); fi
 fi
 
 inspect() {
@@ -159,7 +159,7 @@ cask_packages() {
 
 display_path() {
     local path=$1
-    if [[ $path == "$HOME/"* ]]; then path=\~"/${path#"$HOME/"}"; fi
+    if [[ -n ${HOME-} && $path == "$HOME/"* ]]; then path=\~"/${path#"$HOME/"}"; fi
     display_text "$path"
 }
 
@@ -261,8 +261,15 @@ scan() {
 discover() {
     local root failed=0
     for root in "${roots[@]}"; do
-        while [[ $root != / && $root == */ ]]; do root=${root%/}; done
-        if [[ ! -d $root || -L $root || $root == / ]]; then
+        # Strip trailing dot components before testing the final link.
+        while [[ $root != / ]]; do
+            case $root in
+                */) root=${root%/} ;;
+                */.) root=${root%.} ;;
+                *) break ;;
+            esac
+        done
+        if [[ -L $root || ! -d $root || $root -ef / ]]; then
             printf 'Skipped invalid root %q\n' "$root" >&2
             failed=1
             continue

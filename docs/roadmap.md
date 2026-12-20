@@ -17,9 +17,14 @@ reviewed commit before committing the formula. Record the source commit
 with the private build and retain the exact compressed file.
 
 ```sh
+set -eo pipefail
+source_commit=$(git rev-parse HEAD)
+build="dist/$source_commit"
 mkdir -p dist
-git archive --prefix=rosetta-audit-0.1.0/ HEAD bin/rosetta-audit LICENSE README.md docs | gzip -n > dist/rosetta-audit-0.1.0.tar.gz
-shasum -a 256 dist/rosetta-audit-0.1.0.tar.gz
+mkdir "$build"
+printf '%s\n' "$source_commit" > "$build/source-commit"
+git archive --prefix=rosetta-audit-0.1.0/ "$source_commit" bin/rosetta-audit LICENSE README.md docs | gzip -n > "$build/rosetta-audit-0.1.0.tar.gz"
+shasum -a 256 "$build/rosetta-audit-0.1.0.tar.gz"
 ```
 
 The formula targets a versioned release asset. If source changes, rebuild

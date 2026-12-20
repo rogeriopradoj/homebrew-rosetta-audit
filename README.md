@@ -16,7 +16,8 @@ Quick mode searches /Applications and ~/Applications if present.
 Repeated paths replace those defaults. Use disjoint local directories
 to avoid counting bundles twice. Avoid cloud-backed or network paths.
 Discovery stays on each root filesystem, skips symlinks and stops at
-the first .app. Use trusted roots without symlink ancestors.
+the first .app. The filesystem root and final symlink paths are rejected.
+Use trusted local directories without symlinks in parent components.
 
 The scanner reads Contents/Info.plist with plutil, then inspects the
 declared executable under Contents/MacOS or an explicit Resources/ path
@@ -73,8 +74,9 @@ origin means these checks were inconclusive. Version strings can differ
 from package versions. Treat scripts and launchers as separate runtime
 investigations before planning migrations.
 
-Exit 0 means the requested scan completed without unknowns, even if Intel
-items were found. Exit 1 indicates partial coverage. Exit 2 indicates
+Exit 0 means discovery succeeded without unknown architectures, even if
+Intel items were found or origins were inconclusive. Exit 1 indicates
+partial coverage, including skipped roots. Exit 2 indicates
 invalid usage or an unsupported platform. Progress goes to stderr.
 
 Tested locally on macOS 27.3 on Apple silicon. Intel hosts remain untested.

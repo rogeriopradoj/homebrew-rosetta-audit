@@ -106,6 +106,21 @@ check_scan 1 'invalid wrapped bundle' --path "$wrapped"
 bundle Incomplete
 check_scan 1 'missing, unreadable or linked executable' --intel-only --path "$tmp/Incomplete.app"
 check_scan 1 'Skipped invalid root' --path "$tmp/loop/"
+check_scan 1 'Skipped invalid root' --path "$tmp/loop/././"
+check_scan 0 'Total=1' --path "$tmp/Intel.app/./"
+out=$(env -u HOME "$cli" --path "$tmp/Intel.app")
+[[ $out == *'Total=1'* && $out == *'Intel.app'* ]]
+# Never traverse the system root, even if this guard regresses.
+root_probe() (
+    # shellcheck disable=SC2329
+    find() { echo 'unexpected traversal'; return 1; }
+    set +e
+    # shellcheck source=/dev/null
+    source "$cli" --path /./ --path /Applications/..
+)
+rc=0
+out=$(root_probe 2>&1) || rc=$?
+[[ $rc == 1 && $out == *'Skipped invalid root'* && $out != *'unexpected traversal'* ]]
 check_scan 2 'Usage' --quick --version
 check_scan 2 'Usage' --path --quick
 check_scan 2 'Usage' --bad-option
