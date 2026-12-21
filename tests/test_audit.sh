@@ -251,4 +251,47 @@ thin '\022' > "$base/MacOS/PowerPC"
 out=$($cli --deep --intel-only --path "$tmp/Formats.app")
 [[ $out == *'candidates=9 intel_components=1 mixed_apps=1 unrecognized=2'* ]]
 [[ $out == *'pe_dos=1 elf=1'* && $out == *'opaque=1 unsupported_macho=1 other=0'* ]]
+bundle Context
+thin '\014' > "$exe"
+dir="$base/Frameworks"
+mkdir -p "$dir/mac_x64" "$dir/mac_arm64"
+thin '\007' > "$dir/mac_x64/Example.dylib"
+thin '\014' > "$dir/mac_arm64/Example.dylib"
+thin '\007' > "$dir/libswiftExample.dylib"
+thin '\007' > "$base/MacOS/Utility"
+out=$($cli --deep --intel-only --path "$tmp/Context.app" --path "$tmp/Sound.driver")
+[[ $out == *'Context high=1 medium=1 low=2'* ]]
+[[ $out == *'high: ARM-capable sibling: Contents/Frameworks/mac_arm64/Example.dylib'* ]]
+[[ $out == *'medium: bundled Swift library name'* && $out == *'low: driver or extension path'* ]]
+[[ $out == *'intel_components=4 mixed_apps=1'* ]]
+thin '\007' > "$dir/mac_arm64/Example.dylib"
+check_scan 0 'Context high=0 medium=1 low=3' --deep --path "$tmp/Context.app"
+mv "$dir/mac_arm64" "$tmp/Detached"
+thin '\014' > "$tmp/Detached/Example.dylib"
+ln -s "$tmp/Detached" "$dir/mac_arm64"
+check_scan 0 'Context high=0 medium=1 low=2' --deep --path "$tmp/Context.app"
+out=$($cli --quick --path "$tmp/Context.app")
+[[ $out != *'Context high='* ]]
+# Minimal ARM64 Mach-O header and one 64-byte LC_LOAD_DYLIB command.
+# This fixture has no executable code and is only read by file and otool.
+{
+    printf '\317\372\355\376\014\0\0\1\0\0\0\0\2\0\0\0\1\0\0\0\100\0\0\0\0\0\0\0\0\0\0\0'
+    printf '\014\0\0\0\100\0\0\0\030\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0'
+    printf '%-40s' '/usr/lib/swift/libswiftExample.dylib' | tr ' ' '\000'
+} > "$exe"
+thin '\007' > "$dir/libswiftExampleExtra.dylib"
+nested="$base/PlugIns/Example.appex/Contents"
+mkdir -p "$nested/Frameworks" "$nested/MacOS"
+cp "$base/Info.plist" "$nested/Info.plist"
+thin '\007' > "$nested/MacOS/Main"
+thin '\007' > "$nested/Frameworks/libswiftExample.dylib"
+out=$($cli --deep --path "$tmp/Context.app")
+if [[ -x /Library/Developer/CommandLineTools/usr/bin/otool ]]; then
+    [[ $out == *'Context high=1 medium=2 low=2'* ]]
+    [[ $out == *'high: ARM host references /usr/lib/swift/libswiftExample.dylib'* ]]
+else
+    [[ $out == *'Context high=0 medium=3 low=2'* ]]
+fi
+[[ $out == *'Example.appex/Contents/Frameworks/libswiftExample.dylib [medium:'* ]]
+[[ $out == *'libswiftExampleExtra.dylib [medium:'* ]]
 echo PASS

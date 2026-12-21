@@ -51,6 +51,32 @@ candidate files separately from main executables. `mixed_apps` counts
 ARM64 or universal mains with Intel components.
 Neither a mixed app nor a driver on disk proves Rosetta use.
 
+#### Reading the context labels
+
+Each Intel component gets one label describing the evidence for an ARM
+alternative. The label is independent of migration priority. A low label
+on a driver is a reason to check its loading status and hardware needs.
+
+| Confidence | Evidence | Next check |
+| --- | --- | --- |
+| High | Same filename with a verified ARM slice in a parallel architecture directory, or an exact system Swift import in the local host's ARM slice | Verify the feature actually selects that implementation |
+| Medium | A bundled `libswift*.dylib` in `Contents/Frameworks` without a confirmed system import | Check the host and indirect dependencies |
+| Low | Only the component path and Intel architecture are known | Check how the component is loaded or invoked |
+
+The scanner pairs `mac_x64` and `mac_x86_64` with `mac_arm64`, and
+`x64` and `x86_64` with `arm64`. Both files must be directly inside
+those sibling directories in the same scanned bundle. A matching name
+does not guarantee equivalent behavior. Drivers and system extensions
+always require separate investigation.
+
+When the Command Line Tools copy of `otool` is already available, the
+scanner reads the ARM64 imports of the bundle containing the Swift
+library, including nested extensions. It looks for the exact filename
+under `/usr/lib/swift/`. Missing tools or unreadable imports leave the
+Swift finding at medium confidence. The scanner never invokes the
+developer tools installer. The three context counts partition Intel
+components only and do not change exit codes or quick scan results.
+
 The `Formats` line groups candidates by the signature reported by macOS
 `file`. ARM-capable Mach-O files, scripts, Windows/DOS executables,
 ELF, media, text, metadata, archives and bytecode are counted separately.

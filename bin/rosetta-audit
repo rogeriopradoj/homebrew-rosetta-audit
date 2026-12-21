@@ -253,7 +253,67 @@ candidates() {
         -o -regex '.*/[^/]*\.framework/\(Versions/[^/]*/\)\{0,1\}[^/]*' \) -print0 || printf '\0'
 }
 
+# Use the installed tool directly. The /usr/bin shim may prompt for installation.
+swift_links() {
+    local tool=/Library/Developer/CommandLineTools/usr/bin/otool
+    local binary kind reason format plist name
+    [[ -x $tool ]] || return 1
+    inspect "$1"
+    [[ $kind == arm64 || $kind == universal ]] || return 1
+    "$tool" -arch arm64 -L "$binary" 2>/dev/null |
+        awk '$1 ~ /^\/usr\/lib\/swift\/libswift.*\.dylib$/ {print $1}'
+}
+
+# Only compare immediate architecture directories inside this owner.
+arm_peer() {
+    local dir=${1%/*} peer kind reason format
+    [[ $dir == "$2/"* ]] || return 1
+    case ${dir##*/} in
+        mac_x64|mac_x86_64) peer=${dir%/*}/mac_arm64 ;;
+        x64|x86_64) peer=${dir%/*}/arm64 ;;
+        *) return 1 ;;
+    esac
+    [[ ! -L $peer && -d $peer ]] || return 1
+    peer=$peer/${1##*/}
+    [[ ! -L $peer && -f $peer && -r $peer ]] || return 1
+    classify "$peer"
+    [[ $kind == universal || $kind == arm64 ]] || return 1
+    evidence="ARM-capable sibling: ${peer#"$2"/}"
+}
+
+context_for() {
+    local item=$1 owner=$2 role=$3 dir=${1%/*} host lib=${1##*/}
+    confidence=low
+    evidence='Intel file only; check the calling feature'
+    case $role in
+        driver|extension) evidence='driver or extension path; loading unverified'; return ;;
+    esac
+    if arm_peer "$item" "$owner"; then
+        confidence=high
+    elif [[ $dir == "$owner"*/Contents/Frameworks && $lib == libswift*.dylib ]]; then
+        host=${dir%/Contents/Frameworks}
+        if [[ $host != "$swift_host" ]]; then
+            swift_host=$host
+            swift_imports=$(swift_links "$host") || swift_imports=''
+        fi
+        if [[ $'\n'$swift_imports$'\n' == *$'\n'"/usr/lib/swift/$lib"$'\n'* ]]; then
+            confidence=high
+            evidence="ARM host references /usr/lib/swift/$lib"
+        else
+            confidence=medium
+            evidence='bundled Swift library name; system alternative unverified'
+        fi
+    else
+        case $role in
+            plugin) evidence='plugin path; check host and feature use' ;;
+            helper) evidence='helper path; invocation unverified' ;;
+            framework|library) evidence='library path; loading unverified' ;;
+        esac
+    fi
+}
+
 components() {
+    local confidence evidence swift_host='' swift_imports=''
     local owner=$1 main=$2 parent=$3 item role relative kind reason found=0
     while IFS= read -r -d '' item; do
         if [[ -z $item ]]; then ((errors++)); continue; fi
@@ -312,11 +372,18 @@ components() {
         fi
         relative=${item#"$owner"/}
         if [[ $item == "$owner" ]]; then relative=${item##*/}; fi
-        printf '  %-9s %-5s %s\n' "$role" "$kind" "$(display_text "$relative")"
+        context_for "$item" "$owner" "$role"
+        case $confidence in
+            high) ((high++)) ;;
+            medium) ((medium++)) ;;
+            low) ((low++)) ;;
+        esac
+        printf '  %-9s %-5s %s [%s: %s]\n' "$role" "$kind" "$(display_text "$relative")" "$confidence" "$(display_text "$evidence")"
     done < <(candidates "$owner")
 }
 
 scan() {
+    local high=0 medium=0 low=0
     local format pe_dos=0 elf=0 media=0 archives=0 bytecode=0 texts=0 metadata_files=0
     local opaque=0 unsupported=0 unclassified=0 arm_capable=0 component_scripts=0
     local app kind reason plist name total=0 native=0 universal=0 x86=0 legacy=0 scripts=0 unknown=0
@@ -364,6 +431,7 @@ scan() {
     echo "Total=$total arm64=$native universal=$universal intel=$x86 i386=$legacy script=$scripts unknown=$unknown"
     if ((deep)); then
         echo "Deep candidates=$checked intel_components=$hits mixed_apps=$mixed unrecognized=$other errors=$errors limited=$limited"
+        echo "Context high=$high medium=$medium low=$low (evidence for an ARM alternative, not runtime use)"
         echo "Formats arm_capable=$arm_capable scripts=$component_scripts pe_dos=$pe_dos elf=$elf media=$media text=$texts metadata=$metadata_files archives=$archives bytecode=$bytecode"
         echo "Unrecognized opaque=$opaque unsupported_macho=$unsupported other=$unclassified"
     fi
