@@ -1,8 +1,8 @@
 class RosettaAudit < Formula
-  desc "Inspect macOS apps for Intel-only main executables"
+  desc "Inspect macOS apps, helpers, plugins and drivers for Intel-only binaries"
   homepage "https://github.com/rogeriopradoj/homebrew-rosetta-audit"
-  url "https://github.com/rogeriopradoj/homebrew-rosetta-audit/releases/download/v0.1.0/rosetta-audit-0.1.0.tar.gz"
-  sha256 "5fe4496b15792b21ede29aee1bd98da23ad757d961e3721ae60c8358f6aec6aa"
+  url "https://github.com/rogeriopradoj/homebrew-rosetta-audit/releases/download/v0.2.0/rosetta-audit-0.2.0.tar.gz"
+  sha256 "0820fdaafcc36943a77dce44d90a2265ea0fc3f5d3a15996d66068452ce67a1c"
   license "MIT"
 
   depends_on :macos
@@ -22,5 +22,9 @@ class RosettaAudit < Formula
     PLIST
     (contents/"MacOS/Example").write "#!/bin/sh\nexit 1\n"
     assert_match "script=1 unknown=0", shell_output("#{bin}/rosetta-audit --path Example.app")
+    # Synthetic x86_64 Mach-O header without executable code.
+    (contents/"MacOS/Helper").binwrite [0xfeedfacf, 0x01000007, 3, 2, 0, 0, 0, 0].pack("V8")
+    assert_match "intel_components=1", shell_output("#{bin}/rosetta-audit --grouped --path Example.app")
+    assert_match "Embedded Intel files: 1", shell_output("#{bin}/rosetta-audit --summary --path Example.app")
   end
 end
