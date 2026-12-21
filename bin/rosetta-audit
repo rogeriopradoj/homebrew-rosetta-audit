@@ -2,10 +2,12 @@
 set -u
 export LC_ALL=C
 usage() {
-    echo 'Usage: rosetta-audit [--quick | --deep] [--intel-only] [--intel-details] [--path DIR]...
+    echo 'Usage: rosetta-audit [--quick | --deep] [--grouped | --summary] [--intel-only] [--intel-details] [--path DIR]...
        rosetta-audit --help | --version
 Inspect main executables in /Applications and ~/Applications.
 --deep also reports Intel components in bundles and selected Library locations.
+--grouped shows one row per owner. --summary shows totals and gaps only.
+Both imply --deep. --summary excludes --intel-details.
 Explicit paths replace defaults. Intel filtering preserves unknowns and totals.
 --intel-details adds version, executable and local installation clues for Intel rows.'
 }
@@ -16,6 +18,8 @@ intel=0
 details=0
 deep=0
 quick=0
+grouped=0
+summary=0
 roots=()
 while (($#)); do
     case $1 in
@@ -23,6 +27,8 @@ while (($#)); do
         --version) [[ $OPT == "$1" ]] || invalid; echo 'rosetta-audit 0.2.0-dev'; exit ;;
         --quick) quick=1 ;;
         --deep) deep=1 ;;
+        --grouped) deep=1; grouped=1 ;;
+        --summary) deep=1; summary=1 ;;
         --intel-only) intel=1 ;;
         --intel-details) intel=1; details=1 ;;
         --path)
@@ -36,7 +42,7 @@ while (($#)); do
     esac
     shift
 done
-((quick && deep)) && invalid
+(( (quick && deep) || (summary && (grouped || details)) )) && invalid
 [[ $OSTYPE == darwin* ]] || { echo 'Requires macOS' >&2; exit 2; }
 if ((details)) && [[ -n ${ROSETTA_AUDIT_CASKROOM-} ]]; then
     [[ $ROSETTA_AUDIT_CASKROOM == /* && ${ROSETTA_AUDIT_CASKROOM##*/} == Caskroom ]] ||
@@ -313,6 +319,7 @@ context_for() {
 }
 
 components() {
+    local before=$hits h=$high m=$medium l=$low prior_errors=$errors
     local confidence evidence swift_host='' swift_imports=''
     local owner=$1 main=$2 parent=$3 item role relative kind reason found=0
     while IFS= read -r -d '' item; do
@@ -321,7 +328,7 @@ components() {
         if ((SECONDS - started >= 300 || checked >= 30000)); then
             echo 'Deep scan limit reached. Narrow the scope with --path.' >&2
             limited=1
-            return
+            break
         fi
         ((checked++))
         if ((checked % 500 == 0)); then echo "Checking component $checked..." >&2; fi
@@ -366,8 +373,9 @@ components() {
             *) role=helper ;;
         esac
         if (( ! found )); then
-            printf 'Components [%s] %s\n' "$parent" "$(display_path "$owner")"
+            if ((!grouped && !summary)); then printf 'Components [%s] %s\n' "$parent" "$(display_path "$owner")"; fi
             found=1
+            if [[ $parent == standalone ]]; then ((standalone++)); else ((with_hits++)); fi
             if [[ $parent == main=arm64 || $parent == main=universal ]]; then ((mixed++)); fi
         fi
         relative=${item#"$owner"/}
@@ -378,11 +386,23 @@ components() {
             medium) ((medium++)) ;;
             low) ((low++)) ;;
         esac
-        printf '  %-9s %-5s %s [%s: %s]\n' "$role" "$kind" "$(display_text "$relative")" "$confidence" "$(display_text "$evidence")"
+        if ((!grouped && !summary)); then printf '  %-9s %-5s %s [%s: %s]\n' "$role" "$kind" "$(display_text "$relative")" "$confidence" "$(display_text "$evidence")"; fi
     done < <(candidates "$owner")
+    if [[ $parent == standalone ]]; then ((standalone_hits+=hits-before)); fi
+    if ((grouped)); then
+        if ((found || !intel || limited || errors != prior_errors)) || [[ $parent == main=intel || $parent == main=i386 || $parent == main=unknown ]]; then
+            group_row "$owner" "$parent" "$((hits-before))" "$((high-h))" "$((medium-m))" "$((low-l))"
+            if ((limited || errors != prior_errors)); then echo '  Gap: incomplete component count'; fi
+        fi
+    fi
+}
+
+group_row() {
+    printf '%-12s %7s %6s %6s %6s  %s\n' "${2#main=}" "$3" "$4" "$5" "$6" "$(display_path "$1")"
 }
 
 scan() {
+    local with_hits=0 standalone=0 standalone_hits=0 discovery_error=0
     local high=0 medium=0 low=0
     local format pe_dos=0 elf=0 media=0 archives=0 bytecode=0 texts=0 metadata_files=0
     local opaque=0 unsupported=0 unclassified=0 arm_capable=0 component_scripts=0
@@ -402,40 +422,69 @@ scan() {
             ids+=("$pkg")
         done < <(installed_records cask_packages)
     fi
+    if ((grouped)); then group_row 'Application or standalone item' Main Intel High Medium Low; fi
     while IFS= read -r -d '' app; do
+        if [[ -z $app ]]; then discovery_error=1; continue; fi
         if ((deep)) && [[ $app != *.[aA][pP][pP] ]]; then
-            if ((!limited)); then components "$app" "" standalone; fi
+            if ((!limited)); then
+                components "$app" "" standalone
+            elif ((grouped && !intel)); then
+                group_row "$app" standalone - - - -
+            fi
             continue
         fi
         ((total++))
         if ((total % 100 == 0)); then echo "Scanning bundle $total..." >&2; fi
         inspect "$app"
-        if ((deep && !limited)); then components "$app" "$binary" "main=$kind"; fi
+        if ((deep && !limited)); then
+            components "$app" "$binary" "main=$kind"
+        elif ((grouped)) && [[ $intel == 0 || $kind == intel || $kind == i386 || $kind == unknown ]]; then
+            group_row "$app" "$kind" - - - -
+        fi
         case $kind in
             arm64) ((native++)) ;;
             universal) ((universal++)) ;;
             intel) ((x86++)) ;;
             i386) ((legacy++)) ;;
             script) ((scripts++)) ;;
-            unknown) ((unknown++)); printf 'unknown    %s (%s)\n' "$(display_path "$app")" "$reason"; continue ;;
+            unknown) ((unknown++))
+                if ((grouped)); then printf '  Gap: %s\n' "$reason"
+                else printf 'unknown    %s (%s)\n' "$(display_path "$app")" "$reason"; fi
+                continue ;;
         esac
         if (( ! intel )) || [[ $kind == intel || $kind == i386 ]]; then
-            printf '%-10s %s\n' "$kind" "$(display_path "$app")"
+            if ((!grouped && !summary)); then printf '%-10s %s\n' "$kind" "$(display_path "$app")"; fi
             if ((details)); then intel_details; fi
         fi
     done
-    printf '\nIntel main executables: %d | Scripts: %d | Unresolved: %d\n' "$((x86+legacy))" "$scripts" "$unknown"
+    if ((deep)); then
+        printf '\nExecutive summary\n'
+        printf 'Applications: %d | Intel mains: %d | Mixed apps: %d | Unresolved mains: %d\n' "$total" "$((x86+legacy))" "$mixed" "$unknown"
+        printf 'Embedded Intel files: %d | Affected apps: %d | Standalone Intel files: %d | Standalone groups: %d\n' "$((hits-standalone_hits))" "$with_hits" "$standalone_hits" "$standalone"
+        if ((summary)); then
+            local limit_status=no
+            if ((limited)); then limit_status=yes; fi
+            printf 'ARM alternative evidence for %d Intel components: %d high | %d medium | %d low\n' "$hits" "$high" "$medium" "$low"
+            printf 'Checked: %d candidates | Unrecognized: %d | Component errors: %d | Limit reached: %s\n' "$checked" "$other" "$errors" "$limit_status"
+            if ((x86 + legacy + hits)); then echo 'Review findings with --grouped --intel-only using the same paths.'; fi
+        fi
+        if ((unknown || limited || errors || discovery_error)); then
+            echo 'Partial coverage: review gaps before drawing conclusions.'
+        fi
+    else
+        printf '\nIntel main executables: %d | Scripts: %d | Unresolved: %d\n' "$((x86+legacy))" "$scripts" "$unknown"
+    fi
     if ((details)); then
         printf 'Installation clues: %d | Origin unverified: %d\n' "$((x86+legacy-unresolved))" "$unresolved"
     fi
-    echo "Total=$total arm64=$native universal=$universal intel=$x86 i386=$legacy script=$scripts unknown=$unknown"
-    if ((deep)); then
+    if ((!summary)); then echo "Total=$total arm64=$native universal=$universal intel=$x86 i386=$legacy script=$scripts unknown=$unknown"; fi
+    if ((deep && !summary)); then
         echo "Deep candidates=$checked intel_components=$hits mixed_apps=$mixed unrecognized=$other errors=$errors limited=$limited"
         echo "Context high=$high medium=$medium low=$low (evidence for an ARM alternative, not runtime use)"
         echo "Formats arm_capable=$arm_capable scripts=$component_scripts pe_dos=$pe_dos elf=$elf media=$media text=$texts metadata=$metadata_files archives=$archives bytecode=$bytecode"
         echo "Unrecognized opaque=$opaque unsupported_macho=$unsupported other=$unclassified"
     fi
-    ((unknown == 0 && errors == 0 && limited == 0))
+    ((unknown == 0 && errors == 0 && limited == 0 && discovery_error == 0))
 }
 
 discover() {
@@ -463,6 +512,7 @@ discover() {
             find -s -x "$root" -type d -iname '*.app' -prune -print0 || failed=1
         fi
     done
+    if ((failed)); then printf '\0'; fi
     return "$failed"
 }
 

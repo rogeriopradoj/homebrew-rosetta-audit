@@ -1,4 +1,22 @@
-# 0.1.0 acceptance gates
+# 0.2.0 acceptance gates
+
+## Local regression checks
+
+- Compare quick output and exit status with the released CLI using the
+  same scope. Keep the installed release and tap unchanged during development.
+- Exercise thin and universal mains, standalone drivers, nested plugins,
+  frameworks, helpers, libraries and non-Mach-O formats. Exclude the main
+  from component counts. Missing or unreadable inputs must remain visible.
+- Verify sibling ARM slices and host-specific Swift imports. Reject
+  symlink escapes and Intel-only peers. Missing optional tools must
+  not trigger installation or raise confidence.
+- Compare full, grouped and summary views on identical synthetic roots.
+  Each group must satisfy Intel = High + Medium + Low. Embedded plus
+  standalone hits must equal all component hits. Mixed apps must be
+  counted once. Filters preserve totals and unresolved mains.
+- Require exit 1 and explicit partial coverage for skipped roots, missing
+  executables, read errors or scan limits. Reject conflicting views with
+  exit 2. Check an empty scope and a clean scope with zero findings.
 
 ## Local candidate
 
@@ -18,8 +36,8 @@
 
 ## Before distribution
 
-- Review public files and author identity. Confirm repository ownership
-  and name availability. Require explicit approval before publication.
+- Review public files and author identity. Confirm the release target
+  and review the changes since the previous tag. Require explicit approval before publication.
 - Require green macOS tests and Linux lint in GitHub Actions. Tag the
   reviewed source commit used for the asset. Upload that exact asset
   to the matching release and verify the downloaded checksum before
@@ -30,7 +48,7 @@
 
 ## Known limits
 
-Only the main executable is inspected. Intel hardware, translated shells,
+Quick mode inspects main executables. Deep mode samples selected code paths. Intel hardware, translated shells,
 nonstandard receipt layouts and older macOS releases need more coverage.
-No deep dependency analysis, online recommendations or migration actions
+No runtime dependency analysis, online recommendations or migration actions
 are included. An unresolved bundle must remain visible in filtered reports.

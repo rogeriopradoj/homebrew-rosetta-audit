@@ -26,6 +26,8 @@ bin/rosetta-audit --version
 ### Deep scan (0.2.0-dev, source checkout only)
 
 ```sh
+bin/rosetta-audit --summary
+bin/rosetta-audit --grouped --intel-only
 bin/rosetta-audit --deep --intel-only
 bin/rosetta-audit --deep --path "/Applications/Example.app"
 bin/rosetta-audit --deep --path "/Library/Audio/Plug-Ins"
@@ -36,6 +38,33 @@ summary and groups additional Intel-only files under their outer app
 or standalone bundle. Roles are inferred from paths. `--intel-only`
 keeps Intel component groups even when the parent has an ARM slice.
 `--intel-details` adds installation clues for Intel main executables only.
+
+#### Choosing a report
+
+- `--summary` shows the executive summary and coverage gaps. It omits
+  individual findings, but diagnostics can still contain private paths.
+- `--grouped` shows one row per outer app or standalone item. Add
+  `--intel-only` to keep Intel mains, groups with Intel files and gaps.
+  `--intel-details` adds installation notes below Intel main rows.
+- `--deep` lists the individual Intel files and evidence behind the counts.
+
+Both compact views imply deep scanning and take the same time to inspect
+files. Choose just one. Neither accepts `--quick`, and `--summary` cannot
+show `--intel-details`. Filtering never changes totals.
+
+```text
+Main           Intel   High Medium    Low  Application or standalone item
+universal          3      1      0      2  /Applications/Example.app
+intel              0      0      0      0  /Applications/Legacy.app
+standalone         1      0      0      1  /Library/Extensions/Example.kext
+```
+
+Main is the architecture of the app entry point. Intel counts additional
+Intel-only files and equals High + Medium + Low. In this example Legacy
+has an Intel main and zero extra Intel files. Affected apps have at least
+one embedded Intel file. Mixed apps are the subset with ARM-capable mains.
+Standalone groups are counted separately. A dash indicates a skipped
+component check. Counts marked incomplete are lower bounds.
 
 By default, deep mode also checks existing Audio/Plug-Ins, Extensions,
 DriverExtensions, PrivilegedHelperTools and Internet Plug-Ins under

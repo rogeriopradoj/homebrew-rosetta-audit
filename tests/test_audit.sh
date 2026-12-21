@@ -294,4 +294,39 @@ else
 fi
 [[ $out == *'Example.appex/Contents/Frameworks/libswiftExample.dylib [medium:'* ]]
 [[ $out == *'libswiftExampleExtra.dylib [medium:'* ]]
+
+# Check independent application and standalone counts across report views.
+out=$($cli --grouped --intel-only "${args[@]}")
+echo "$out"
+[[ $out != *'Contents/MacOS/'* && $out == *'Mixed App.app'* ]]
+[[ $out == *'Embedded Intel files: 4 | Affected apps: 1 | Standalone Intel files: 1 | Standalone groups: 1'* ]]
+printf '%s\n' "$out" | awk '
+    /^arm64 +4 +0 +0 +4 / { mixed++ }
+    /^standalone +1 +0 +0 +1 / { driver++ }
+    /^intel +0 +0 +0 +0 / { main++ }
+    END { exit !(mixed == 1 && driver == 1 && main == 1) }'
+summary=$($cli --deep --summary "${args[@]}")
+[[ $summary == *'Applications: 2 | Intel mains: 1 | Mixed apps: 1 | Unresolved mains: 0'* ]]
+[[ $summary == *'5 Intel components: 0 high | 0 medium | 5 low'* ]]
+[[ $summary != *'.app'* && $summary != *'.driver'* ]]
+check_scan 1 'Partial coverage' --summary --path "$tmp/missing"
+check_scan 1 'Incomplete.app' --grouped --intel-only --path "$tmp/Incomplete.app"
+check_scan 1 'Unresolved mains: 1' --summary --path "$tmp/Incomplete.app"
+check_scan 0 'Installation clues: 1' --grouped --intel-details "${args[@]}"
+check_scan 2 Usage --summary --grouped
+check_scan 2 Usage --summary --intel-details
+check_scan 2 Usage --quick --grouped
+check_scan 2 Usage --summary --quick
+mkdir "$tmp/Empty"
+check_scan 0 'Applications: 0' --summary --path "$tmp/Empty"
+check_scan 0 '0 Intel components' --summary --path "$tmp/Script.app"
+full=$($cli --deep "${args[@]}")
+[[ ${full#*Executive summary} == "${out#*Executive summary}" ]]
+# Lower the candidate budget only in an isolated copy of the CLI.
+sed 's/checked >= 30000/checked >= 1/' "$cli" > "$tmp/limited"
+chmod +x "$tmp/limited"
+cli="$tmp/limited"
+check_scan 1 'Limit reached: yes' --summary "${args[@]}"
+check_scan 1 'Gap: incomplete component count' --grouped "${args[@]}"
+check_scan 1 'Partial coverage' --grouped --intel-only "${args[@]}"
 echo PASS
