@@ -102,8 +102,10 @@ classify() {
 
     info=$(file -b - < "$1") || return
     reason='unrecognized format'
+    format=other
     case $info in
         Mach-O*)
+            format=unsupported_macho
             # stdin keeps paths out of multiline universal descriptions.
             case $info in
                 *arm64*)
@@ -114,7 +116,15 @@ classify() {
                 *x86_64*) kind=intel ;;
                 *i386*) kind=i386 ;;
             esac ;;
+        PE32*|MS-DOS\ executable*) format=pe_dos ;;
+        ELF\ *) format=elf ;;
+        *image\ data*|SVG\ *|*image\ file*|*bitmap*|*audio\ data*) format=media ;;
+        *archive*|*compressed\ data*) format=archive ;;
+        *bytecode*|*compiled\ Java*) format=bytecode ;;
         *script*) kind=script ;;
+        Qt\ Translation*|GNU\ message*|GNU\ gettext*|Apple\ binary\ property*|SQLite\ *) format=metadata ;;
+        *text*|XML\ *|JSON\ *|HTML\ *|*source*|*program\ data*) format=text ;;
+        data|empty) format=opaque ;;
     esac
 }
 
@@ -263,11 +273,27 @@ components() {
         fi
         case $kind in
             unknown)
-                if [[ $reason == 'unrecognized format' ]]; then ((other++)); continue; fi
+                if [[ $reason == 'unrecognized format' ]]; then
+                    case $format in
+                        pe_dos) ((pe_dos++)) ;;
+                        elf) ((elf++)) ;;
+                        media) ((media++)) ;;
+                        archive) ((archives++)) ;;
+                        bytecode) ((bytecode++)) ;;
+                        text) ((texts++)) ;;
+                        metadata) ((metadata_files++)) ;;
+                        opaque) ((opaque++)); ((other++)) ;;
+                        unsupported_macho) ((unsupported++)); ((other++)) ;;
+                        *) ((unclassified++)); ((other++)) ;;
+                    esac
+                    continue
+                fi
                 printf 'unknown component %s (%s)\n' "$(display_path "$item")" "$reason" >&2
                 ((errors++))
                 continue ;;
             intel|i386) ((hits++)) ;;
+            arm64|universal) ((arm_capable++)); continue ;;
+            script) ((component_scripts++)); continue ;;
             *) continue ;;
         esac
         case $item in
@@ -291,6 +317,8 @@ components() {
 }
 
 scan() {
+    local format pe_dos=0 elf=0 media=0 archives=0 bytecode=0 texts=0 metadata_files=0
+    local opaque=0 unsupported=0 unclassified=0 arm_capable=0 component_scripts=0
     local app kind reason plist name total=0 native=0 universal=0 x86=0 legacy=0 scripts=0 unknown=0
     local binary checked=0 hits=0 mixed=0 errors=0 other=0 limited=0 started=$SECONDS
     local paths=() casks=() ids=() pkg unresolved=0
@@ -336,6 +364,8 @@ scan() {
     echo "Total=$total arm64=$native universal=$universal intel=$x86 i386=$legacy script=$scripts unknown=$unknown"
     if ((deep)); then
         echo "Deep candidates=$checked intel_components=$hits mixed_apps=$mixed unrecognized=$other errors=$errors limited=$limited"
+        echo "Formats arm_capable=$arm_capable scripts=$component_scripts pe_dos=$pe_dos elf=$elf media=$media text=$texts metadata=$metadata_files archives=$archives bytecode=$bytecode"
+        echo "Unrecognized opaque=$opaque unsupported_macho=$unsupported other=$unclassified"
     fi
     ((unknown == 0 && errors == 0 && limited == 0))
 }

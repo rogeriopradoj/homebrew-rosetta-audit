@@ -48,9 +48,17 @@ Contents/MacOS and Contents/Helpers, and .so, .node and .dylib files.
 Resources, Headers, _CodeSignature and symlinks are skipped in component
 discovery. Only Intel findings are listed. The deep summary counts
 candidate files separately from main executables. `mixed_apps` counts
-ARM64 or universal mains with Intel components. `unrecognized` includes
-data files and unsupported formats and does not imply incompatibility.
+ARM64 or universal mains with Intel components.
 Neither a mixed app nor a driver on disk proves Rosetta use.
+
+The `Formats` line groups candidates by the signature reported by macOS
+`file`. ARM-capable Mach-O files, scripts, Windows/DOS executables,
+ELF, media, text, metadata, archives and bytecode are counted separately.
+Only Intel-only Mach-O files count toward `intel_components`. Archives
+are not unpacked. The `Unrecognized` line breaks down the remaining
+count into opaque or empty data, unsupported Mach-O architectures and
+other signatures. These are heuristic labels, not compatibility verdicts.
+The breakdown is a subtotal, so do not add it to `unrecognized` again.
 
 Component checks stop after 30,000 candidates or five minutes, checked
 between files. This is not a hard timeout on filesystem operations.

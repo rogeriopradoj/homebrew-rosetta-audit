@@ -224,4 +224,31 @@ cp "$fw" "$base/Resources/Skipped"
 out=$($cli --deep --intel-details "${args[@]}")
 [[ $out == *'intel_components=5 mixed_apps=1'* && $out == *'Installation clues: 1'* ]]
 [[ ! -e $tmp/ran && $out != *Skipped* ]]
+bundle Formats
+thin '\014' > "$exe"
+printf 'plain text\n' > "$base/MacOS/fake.dylib"
+printf '<svg xmlns="http://www.w3.org/2000/svg"></svg>' > "$base/MacOS/icon"
+printf '\177ELF\002\001\001' > "$base/MacOS/foreign"
+printf '\000\000\000\000' > "$base/MacOS/opaque"
+printf '#!/bin/sh\nexit 1\n' > "$base/MacOS/script"
+thin '\014' > "$base/MacOS/native"
+thin '\007' > "$base/MacOS/helper"
+out=$($cli --deep --path "$tmp/Formats.app")
+echo "$out" | tail -3
+[[ $out == *'candidates=7 intel_components=1 mixed_apps=1 unrecognized=1'* ]]
+[[ $out == *'arm_capable=1 scripts=1 pe_dos=0 elf=1 media=1 text=1'* ]]
+[[ $out == *'opaque=1 unsupported_macho=0 other=0'* ]]
+# A foreign x86-64 executable and a PowerPC Mach-O are not Intel macOS hits.
+{
+    printf 'MZ'
+    dd if=/dev/zero bs=1 count=58 2>/dev/null
+    printf '\100\0\0\0PE\0\0\144\206\001\0'
+    dd if=/dev/zero bs=1 count=12 2>/dev/null
+    printf '\360\0\002\0\013\002'
+    dd if=/dev/zero bs=1 count=300 2>/dev/null
+} > "$base/MacOS/foreign.exe"
+thin '\022' > "$base/MacOS/PowerPC"
+out=$($cli --deep --intel-only --path "$tmp/Formats.app")
+[[ $out == *'candidates=9 intel_components=1 mixed_apps=1 unrecognized=2'* ]]
+[[ $out == *'pe_dos=1 elf=1'* && $out == *'opaque=1 unsupported_macho=1 other=0'* ]]
 echo PASS
