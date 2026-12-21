@@ -23,6 +23,42 @@ bin/rosetta-audit --help
 bin/rosetta-audit --version
 ```
 
+### Deep scan (0.2.0-dev, source checkout only)
+
+```sh
+bin/rosetta-audit --deep --intel-only
+bin/rosetta-audit --deep --path "/Applications/Example.app"
+bin/rosetta-audit --deep --path "/Library/Audio/Plug-Ins"
+```
+
+Use either `--quick` (default) or `--deep`. Deep mode keeps the app
+summary and groups additional Intel-only files under their outer app
+or standalone bundle. Roles are inferred from paths. `--intel-only`
+keeps Intel component groups even when the parent has an ARM slice.
+`--intel-details` adds installation clues for Intel main executables only.
+
+By default, deep mode also checks existing Audio/Plug-Ins, Extensions,
+DriverExtensions, PrivilegedHelperTools and Internet Plug-Ins under
+/Library, plus ~/Library/Audio/Plug-Ins. Explicit paths replace all
+defaults. Point to an app, a supported bundle or a directory containing
+them. Loose files are considered only under PrivilegedHelperTools.
+
+Candidates include executable files, framework binaries, files in
+Contents/MacOS and Contents/Helpers, and .so, .node and .dylib files.
+Resources, Headers, _CodeSignature and symlinks are skipped in component
+discovery. Only Intel findings are listed. The deep summary counts
+candidate files separately from main executables. `mixed_apps` counts
+ARM64 or universal mains with Intel components. `unrecognized` includes
+data files and unsupported formats and does not imply incompatibility.
+Neither a mixed app nor a driver on disk proves Rosetta use.
+
+Component checks stop after 30,000 candidates or five minutes, checked
+between files. This is not a hard timeout on filesystem operations.
+The main scan continues. A reached limit, traversal failure or read
+error gives exit 1. Use narrower roots to investigate gaps.
+
+### Quick scan
+
 Quick mode searches /Applications and ~/Applications if present.
 Repeated paths replace those defaults. Use disjoint local directories
 to avoid counting bundles twice. Avoid cloud-backed or network paths.

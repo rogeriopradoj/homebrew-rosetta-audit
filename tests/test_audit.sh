@@ -45,7 +45,7 @@ bundle Script
 printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" > "$exe"
 chmod +x "$exe"
 ln -s "$tmp" "$tmp/loop"
-[[ $($cli --version) == 'rosetta-audit 0.1.0' ]]
+[[ $($cli --version) == 'rosetta-audit 0.2.0-dev' ]]
 $cli --help | grep -q Usage
 out=$($cli --quick --path "$tmp")
 echo "$out"
@@ -186,4 +186,42 @@ out=$(mock_scan)
 [[ $out == *'Cask + receipt: editor (org.example.editor)'* && $out != *org.example.other* ]]
 [[ $out == *'Installation clues: 1 | Origin unverified: 0'* ]]
 check_scan 0 'ARM test ü.app' --path "$tmp/ARM test ü.app"
+check_scan 2 Usage --quick --deep
+bundle 'Mixed App'
+thin '\014' > "$exe"
+mkdir -p "$base/Frameworks/Test.framework/Versions/A" "$base/PlugIns/X.plugin/Contents/MacOS" "$base/Helpers" "$tmp/Sound.driver/Contents/MacOS"
+fw="$base/Frameworks/Test.framework/Versions/A/Test"
+thin '\007' > "$fw"
+chmod +x "$fw"
+ln -s Versions/A/Test "$base/Frameworks/Test.framework/Test"
+thin '\007' > "$base/PlugIns/X.plugin/Contents/MacOS/X"
+thin '\007' > "$base/Helpers/Tool"
+chmod +x "$base/Helpers/Tool"
+thin '\007' > "$base/MacOS/lib.so"
+thin '\007' > "$tmp/Sound.driver/Contents/MacOS/Sound"
+ln -s "$tmp" "$base/Helpers/Loop"
+args=(--path "$tmp/Mixed App.app" --path "$tmp/Sound.driver" --path "$fixture")
+out=$($cli --deep --intel-only "${args[@]}")
+echo "$out"
+[[ $out == *'intel_components=5 mixed_apps=1'* && $out == *'Total=2 arm64=1 universal=0 intel=1'* ]]
+for role in driver framework helper plugin library; do [[ $out == *"  $role"* ]]; done
+[[ $out == *'Components [main=arm64]'* && $out != *Loop* ]]
+out=$($cli --quick "${args[@]}")
+[[ $out != *Components* && $out != *intel_components* ]]
+check_scan 0 'intel_components=0' --deep --path "$fixture"
+chmod 000 "$fw"
+if [[ ! -r $fw ]]; then check_scan 1 'errors=1' --deep --path "$tmp/Mixed App.app"; fi
+chmod 700 "$fw"
+cp "$tmp/Legacy.app/Contents/MacOS/Main" "$tmp/Both.app/Contents/MacOS/Legacy"
+out=$($cli --deep --intel-only --path "$tmp/Both.app")
+[[ $out == *'Components [main=universal]'* && $out == *'i386  Contents/MacOS/Legacy'* ]]
+[[ $out == *'intel_components=1 mixed_apps=1'* ]]
+cp "$fixture/Contents/MacOS/Main" "$tmp/Incomplete.app/Contents/MacOS/Tool"
+check_scan 1 'Components [main=unknown]' --deep --path "$tmp/Incomplete.app"
+cp "$tmp/Script.app/Contents/MacOS/Main" "$base/Helpers/Script"
+mkdir "$base/Resources"
+cp "$fw" "$base/Resources/Skipped"
+out=$($cli --deep --intel-details "${args[@]}")
+[[ $out == *'intel_components=5 mixed_apps=1'* && $out == *'Installation clues: 1'* ]]
+[[ ! -e $tmp/ran && $out != *Skipped* ]]
 echo PASS

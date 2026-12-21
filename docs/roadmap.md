@@ -1,9 +1,8 @@
 # Development plan
 
-- 0.1.0 — Quick main-executable scan. Before release, review partial
-  coverage and validate on macOS CI. Local fixtures cover permission
-  failures, wrapper layouts, linked paths and incomplete bundles.
-- 0.2.0 — Group embedded components by parent and bound deep scans.
+- 0.1.0 — Released main-executable scan and installation clues.
+- 0.2.0 — In development. Group Intel components by parent, check
+  standalone drivers and plugins, and report deep scan limits.
 - 0.3.0 — Separate observed translation from possible dependencies.
 - 0.4.0 — Offer opt-in migration research with dated sources.
 - 0.5.0 — Add JSON, Markdown and optional local comparisons.
