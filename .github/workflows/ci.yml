@@ -16,7 +16,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check shell scripts
-        run: shellcheck bin/rosetta-audit tests/test_audit.sh
+        run: shellcheck bin/rosetta-audit tests/test_audit.sh scripts/package.sh
 
   test:
     runs-on: macos-latest
@@ -30,5 +30,10 @@ jobs:
           /bin/bash -n bin/rosetta-audit
           /bin/bash -n tests/test_audit.sh
           /bin/bash tests/test_audit.sh
+      - name: Test the release archive without installing
+        shell: bash
+        run: |
+          /bin/bash scripts/package.sh
+          /bin/bash tests/test_audit.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.2.0/bin/rosetta-audit"
       - name: Check Homebrew formula syntax
         run: /usr/bin/ruby -c Formula/rosetta-audit.rb

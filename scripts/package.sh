@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source_commit=$(git rev-parse HEAD)
+build="dist/$source_commit"
+name=rosetta-audit-0.2.0
+mkdir -p dist
+mkdir "$build"
+printf '%s\n' "$source_commit" > "$build/source-commit"
+git archive --prefix="$name/" "$source_commit" bin/rosetta-audit LICENSE README.md CHANGELOG.md docs |
+    gzip -n > "$build/$name.tar.gz"
+tar -xzf "$build/$name.tar.gz" -C "$build"
+cli="$build/$name/bin/rosetta-audit"
+test -x "$cli"
+cmp bin/rosetta-audit "$cli"
+[[ $("$cli" --version) == 'rosetta-audit 0.2.0' ]]
+shasum -a 256 "$build/$name.tar.gz"

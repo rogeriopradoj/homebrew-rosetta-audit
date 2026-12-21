@@ -1,29 +1,23 @@
 # Development plan
 
 - 0.1.0 — Released main-executable scan and installation clues.
-- 0.2.0 — In development. Group Intel components by parent, check
+- 0.2.0 — Group Intel components by parent, check
   standalone drivers and plugins, and report deep scan limits.
 - 0.3.0 — Separate observed translation from possible dependencies.
 - 0.4.0 — Offer opt-in migration research with dated sources.
 - 0.5.0 — Add JSON, Markdown and optional local comparisons.
 - 1.0.0 — Review coverage, support and maintenance needs.
 
-## First release checklist
+## Release checklist
 
-Follow the [acceptance gates](acceptance.md). The intended tap is
+Follow the [acceptance gates](acceptance.md). The tap is
 `rogeriopradoj/rosetta-audit`. Prepare the source asset from a clean
 reviewed commit before committing the formula. Record the source commit
 with the private build and retain the exact compressed file.
 
 ```sh
-set -eo pipefail
-source_commit=$(git rev-parse HEAD)
-build="dist/$source_commit"
-mkdir -p dist
-mkdir "$build"
-printf '%s\n' "$source_commit" > "$build/source-commit"
-git archive --prefix=rosetta-audit-0.1.0/ "$source_commit" bin/rosetta-audit LICENSE README.md docs | gzip -n > "$build/rosetta-audit-0.1.0.tar.gz"
-shasum -a 256 "$build/rosetta-audit-0.1.0.tar.gz"
+/bin/bash scripts/package.sh
+/bin/bash tests/test_audit.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.2.0/bin/rosetta-audit"
 ```
 
 The formula targets a versioned release asset. If source changes, rebuild

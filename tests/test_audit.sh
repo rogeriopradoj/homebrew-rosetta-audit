@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")/.."
-cli=bin/rosetta-audit
+cli=${1:-bin/rosetta-audit}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 bundle() {
@@ -45,7 +45,7 @@ bundle Script
 printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" > "$exe"
 chmod +x "$exe"
 ln -s "$tmp" "$tmp/loop"
-[[ $($cli --version) == 'rosetta-audit 0.2.0-dev' ]]
+[[ $($cli --version) == 'rosetta-audit 0.2.0' ]]
 $cli --help | grep -q Usage
 out=$($cli --quick --path "$tmp")
 echo "$out"

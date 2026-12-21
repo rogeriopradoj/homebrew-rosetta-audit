@@ -24,7 +24,7 @@ roots=()
 while (($#)); do
     case $1 in
         --help|-h) [[ $OPT == "$1" ]] || invalid; usage; exit ;;
-        --version) [[ $OPT == "$1" ]] || invalid; echo 'rosetta-audit 0.2.0-dev'; exit ;;
+        --version) [[ $OPT == "$1" ]] || invalid; echo 'rosetta-audit 0.2.0'; exit ;;
         --quick) quick=1 ;;
         --deep) deep=1 ;;
         --grouped) deep=1; grouped=1 ;;

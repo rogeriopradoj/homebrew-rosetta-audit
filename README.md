@@ -11,7 +11,7 @@ rosetta-audit --quick
 
 ## From source
 
-Download the [v0.1.0 release](https://github.com/rogeriopradoj/homebrew-rosetta-audit/releases/tag/v0.1.0)
+Download the versioned tarball from [Releases](https://github.com/rogeriopradoj/homebrew-rosetta-audit/releases)
 or use this checkout. Run with the macOS system Bash 3.2.
 
 ```sh
@@ -23,7 +23,7 @@ bin/rosetta-audit --help
 bin/rosetta-audit --version
 ```
 
-### Deep scan (0.2.0-dev, source checkout only)
+### Deep scan (requires 0.2.0 or later)
 
 ```sh
 bin/rosetta-audit --summary
@@ -190,12 +190,12 @@ partial coverage, including skipped roots. Exit 2 indicates
 invalid usage or an unsupported platform. Progress goes to stderr.
 
 Tested locally on macOS 27.3 on Apple silicon. Intel hosts remain untested.
-Run `/bin/bash tests/test_audit.sh` for generated fixtures. For issues,
+From a Git checkout, run `/bin/bash tests/test_audit.sh` for generated fixtures. For issues,
 share a synthetic reproduction and redacted counts. Output includes local
 paths and may reveal personal information.
 
-The CI workflow runs ShellCheck on Ubuntu and synthetic tests with
+The CI workflow checks the packaged CLI on macOS and runs ShellCheck on Ubuntu and synthetic tests with
 the system Bash on macOS. It does not scan the runner's applications
 or publish reports.
 
-[Release checks](docs/acceptance.md) · [Roadmap and packaging](docs/roadmap.md) · MIT
+[Changelog](CHANGELOG.md) · [Release checks](docs/acceptance.md) · [Roadmap and packaging](docs/roadmap.md) · MIT
