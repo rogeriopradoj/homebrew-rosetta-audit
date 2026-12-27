@@ -357,10 +357,28 @@ echo "$out"
 [[ $out == *'Moved from: '*Editor.app*'Version: 1.0 -> 2.0'*'- Contents/MacOS/Helper (intel) [-Intel]'* ]]
 [[ $(grep -c '^App:' <<< "$out") == 1 ]]
 check_scan 0 'No changes detected.' --compare "$before" "$before"
+"$cli" --compare "$before" "$after" --json "$tmp/move.json" --markdown "$tmp/move.md"
+"$cli" --compare "$before" "$after" --include-names --json "$tmp/named-move.json" --markdown "$tmp/named-move.md"
+"$cli" --compare "$after" --path "$tmp/Samples" --json "$tmp/same.json" --markdown "$tmp/same.md"
+# Isolate default roots, including a directory only selected in deep mode.
+mkdir -p "$tmp/home/Library/Audio/Plug-Ins" "$tmp/home/Apps"
+# The isolated copy must expand HOME at run time.
+# shellcheck disable=SC2016
+sed -e 's|roots=(/Applications)|roots=("$HOME/Apps")|' -e 's|for dir in /Library/.*; do|for dir in "$HOME/Library/Audio/Plug-Ins"; do|' "$cli" > "$tmp/defaults"
+# shellcheck disable=SC2016
+grep -Fq 'roots=("$HOME/Apps")' "$tmp/defaults"
+# shellcheck disable=SC2016
+grep -Fq 'for dir in "$HOME/Library/Audio/Plug-Ins"; do' "$tmp/defaults"
+HOME="$tmp/home" /bin/bash "$tmp/defaults" --snapshot "$tmp/default.ra1" >/dev/null
+HOME="$tmp/home" /bin/bash "$tmp/defaults" --compare "$tmp/default.ra1" --json "$tmp/default.json"
+check_scan 2 Usage --compare "$before" --snapshot "$tmp/unused" --json -
+check_scan 2 Usage --compare "$before" "$after" --research --json -
 check_scan 2 'scope or mode mismatch' --quick --path "$tmp/Samples" --compare "$after"
 check_scan 2 'scope or mode mismatch' --path "$tmp/Empty" --compare "$after"
 sed '$d' "$before" > "$tmp/truncated"
 check_scan 2 'incomplete snapshot' --compare "$before" "$tmp/truncated"
+check_scan 2 'incomplete snapshot' --compare "$before" "$tmp/truncated" --json "$tmp/invalid.json"
+[[ ! -e $tmp/invalid.json ]]
 sed 's/^END.*/END	0	1	999/' "$before" > "$tmp/bad-count"
 check_scan 2 'count mismatch' --compare "$before" "$tmp/bad-count"
 sed '1s/deep/quick/' "$before" > "$tmp/bad-mode"
@@ -368,6 +386,7 @@ check_scan 2 'malformed record' --compare "$tmp/bad-mode" "$tmp/bad-mode"
 sed 's/^END	0/END	1/' "$before" > "$tmp/partial-copy"
 check_scan 1 'Partial coverage' --compare "$before" "$tmp/partial-copy"
 check_scan 1 'Partial coverage' --compare "$tmp/partial-copy" "$before"
+check_scan 1 'Partial audit' --compare "$tmp/partial-copy" "$before" --json "$tmp/partial.json" --markdown "$tmp/partial.md"
 check_scan 1 'snapshot saved' --snapshot "$tmp/partial" --path "$tmp/Incomplete.app"
 check_scan 1 'Partial coverage' --compare "$tmp/partial" "$tmp/partial"
 ln -s "$before" "$tmp/link"
@@ -377,6 +396,7 @@ check_scan 0 'snapshot saved' --quick --path "$tmp/Samples" --snapshot "$tmp/qui
 mv "$tmp/Samples/New Name.app" "$tmp/Moved.app"
 mv "$tmp/Intel.app" "$tmp/Samples/"
 check_scan 0 'Apps added=1 missing=1 moved=0 | Components added=0 missing=0' --quick --path "$tmp/Samples" --compare "$tmp/quick"
+"$cli" --quick --path "$tmp/Samples" --compare "$tmp/quick" --json "$tmp/quick-diff.json" --markdown "$tmp/quick-diff.md"
 [[ $out != *'Intel components:'* ]]
 
 # Two opposite transitions cancel globally. Keep each owner visible.
@@ -411,6 +431,33 @@ Standalone: /Examples/Audio.driver
   Intel components: 0 -> 0 (net +0)
   ~ Plugin: arm64 -> universal'
 diff -u <(echo "$expected") <(echo "$out")
+"$cli" --compare "$tmp/old.ra1" "$tmp/new.ra1" --json - --markdown "$tmp/offset.md" > "$tmp/offset.json"
+/usr/bin/ruby -rjson - "$tmp" <<'RUBY'
+Dir.chdir(ARGV[0]) do
+  def read_report(base)
+    data = JSON.parse(File.read(base+".json"))
+    md = File.read(base+".md")
+    abort unless data["mode"] == "compare" && data["summary"]["changed_owners"] == data["items"].size
+    abort unless data["summary"].all? { |k,v| md.include?("| "+k.tr("_"," ")+" | "+v.to_s+" |") }
+    abort if (md+data.to_s).include?(Dir.pwd) || (md+data.to_s).include?("org.example")
+    data
+  end
+  moved = read_report("move")["items"].first
+  abort unless moved["status"] == "moved" && moved["version_changed"] && moved["intel_delta"] == -1
+  abort unless moved["components"].map { |x| x["status"] } == %w[missing added]
+  abort if (File.read("move.md")+moved.to_s).match?(/Editor|Helper|\.app/)
+  named = read_report("named-move")["items"].first
+  abort unless named["previous_name"] == "Editor.app" && named["components"].first["name"] == "Helper"
+  abort unless read_report("same")["items"].empty? && File.read("same.md").include?("No changes detected")
+  abort unless read_report("partial")["partial"] && File.read("partial.md").include?("Partial coverage")
+  quick = read_report("quick-diff")
+  abort unless quick["view"] == "quick" && quick["items"].map { |row| row["status"] }.sort == %w[added missing]
+  abort if quick["summary"].key?("intel_delta") || quick["items"].any? { |row| row.key?("components") }
+  offsets = read_report("offset")
+  abort unless offsets["items"].map { |row| row["intel_delta"] } == [-1,1,0]
+  abort unless offsets["items"].last["status"] == "standalone" && offsets["summary"]["intel_delta"] == 0
+end
+RUBY
 
 # Synthetic bundles only. Match identifiers even after a rename, never filenames.
 mkdir "$tmp/Research"
@@ -598,4 +645,7 @@ Dir.chdir(dir) do
   abort unless gap["partial"] && gap["summary"]["unresolved"] == 1 && File.read("gap.md").include?("Partial coverage")
 end
 RUBY
+if [[ -n ${SCHEMA_RUBY-} ]]; then
+    GEM_HOME=${SCHEMA_GEMS-} "$SCHEMA_RUBY" tests/validate_schema.rb "$tmp"/{move,named-move,same,partial,quick-diff,offset,default,filter,group,ctrl,named,deep,summary,empty,gap}.json "$json"
+fi
 echo PASS

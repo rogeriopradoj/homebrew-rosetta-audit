@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "version": "0.5.0-dev",
+  "generated_at": "2026-12-27T08:07:14Z",
+  "mode": "quick",
+  "view": "all",
+  "partial": false,
+  "include_names": true,
+  "summary": {
+    "applications": 1,
+    "arm64": 0,
+    "universal": 0,
+    "intel": 1,
+    "i386": 0,
+    "intel_mains": 1,
+    "scripts": 0,
+    "unresolved": 0,
+    "discovery_error": 0
+  },
+  "items": [
+    {
+      "id": 1,
+      "architecture": "intel",
+      "name": "Editor.app"
+    }
+  ]
+}

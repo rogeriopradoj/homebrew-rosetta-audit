@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "version": "0.5.0-dev",
+  "generated_at": "2026-12-27T08:07:14Z",
+  "mode": "deep",
+  "view": "all",
+  "partial": false,
+  "include_names": true,
+  "summary": {
+    "applications": 1,
+    "arm64": 0,
+    "universal": 0,
+    "intel": 1,
+    "i386": 0,
+    "intel_mains": 1,
+    "scripts": 0,
+    "unresolved": 0,
+    "discovery_error": 0,
+    "candidates": 1,
+    "intel_components": 1,
+    "mixed_apps": 0,
+    "affected_apps": 1,
+    "embedded": 1,
+    "standalone": 0,
+    "standalone_groups": 0,
+    "high": 0,
+    "medium": 0,
+    "low": 1,
+    "unrecognized": 0,
+    "errors": 0,
+    "limit_reached": 0
+  },
+  "items": [
+    {
+      "id": 1,
+      "architecture": "intel",
+      "name": "Editor.app",
+      "intel_components": 1,
+      "high": 0,
+      "medium": 0,
+      "low": 1
+    }
+  ]
+}

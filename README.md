@@ -45,8 +45,9 @@ still reveal software details. Review before sharing. Explicit
 `--include-names` adds basenames and, for catalog matches, products, checks,
 dates and public links. Control characters in names use Bash display escaping.
 
-JSON schema 1 includes `version`, UTC `generated_at`, `mode` (quick, deep or
-research), `view` (all, intel or summary), `include_names`, `partial`,
+[JSON Schema v1](docs/report.schema.json) (Draft 2020-12) includes
+`version`, UTC `generated_at`, `mode` (quick, deep, research or compare),
+`view` (all, intel or summary for live scans), `include_names`, `partial`,
 `summary` and `items`. The top-level partial flag is a boolean. In a research
 summary the partial count describes functional fit. Numeric discovery and
 limit flags use 0 or 1. Deep rows group Intel files and confidence counts
@@ -55,8 +56,42 @@ Intel mains and unresolved entries. Filters retain inventory totals.
 Summary views leave items empty. A partial report exits 1 and counts can
 be incomplete. Invalid options and export errors exit 2.
 
-Exports support live audits. Run snapshot comparisons and installation
-details separately. Use `--summary` without names for aggregate output.
+#### Comparison exports
+
+Use a saved baseline with the original scan options or two saved snapshots
+in chronological order. In the second form there is no live scan.
+
+```sh
+snap="$HOME/Library/Application Support/rosetta-audit/snapshots"
+bin/rosetta-audit --compare "$snap/before.ra1" --json "$dir/diff.json" --markdown "$dir/diff.md"
+bin/rosetta-audit --compare "$snap/before.ra1" "$snap/after.ra1" --json -
+```
+
+For `mode=compare`, `view` is the snapshot mode (`quick` or `deep`).
+Each changed owner has a status and flags for version and bundle ID
+changes. Values of those fields remain private. Deep comparisons nest
+component events and signed Intel deltas. Counts include unchanged Intel
+files. A zero net change can hide offsetting transitions. Partial inputs
+produce exit 1 and a warning even when the list is empty. Missing entries
+alone cannot establish an uninstall.
+
+Use `--include-names` for basenames in RA1 escaped form. Duplicate names
+are possible. Comparison exports exclude filters, report views and
+`--snapshot`. Save a new snapshot separately if needed. Installation
+details stay in the terminal.
+
+#### Synthetic examples
+
+These examples use invented bundles and minimal file headers. The research
+fixture uses a catalog ID to exercise the lookup. The comparison shows an
+editor renamed during an Intel-to-ARM transition.
+
+| Report | JSON | Markdown |
+| --- | --- | --- |
+| Quick | [Data](docs/examples/synthetic-quick.json) | [Report](docs/examples/synthetic-quick.md) |
+| Deep | [Data](docs/examples/synthetic-deep.json) | [Report](docs/examples/synthetic-deep.md) |
+| Research | [Data](docs/examples/synthetic-research.json) | [Report](docs/examples/synthetic-research.md) |
+| Compare | [Data](docs/examples/synthetic-compare.json) | [Report](docs/examples/synthetic-compare.md) |
 
 ### Migration Research (0.4.0 or later)
 

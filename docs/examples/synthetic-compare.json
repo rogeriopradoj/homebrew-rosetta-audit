@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "version": "0.5.0-dev",
+  "generated_at": "2026-12-27T08:07:14Z",
+  "mode": "compare",
+  "view": "deep",
+  "partial": false,
+  "include_names": true,
+  "summary": {
+    "apps_added": 0,
+    "apps_missing": 0,
+    "apps_moved": 1,
+    "changed_fields": 3,
+    "changed_owners": 1,
+    "components_added": 0,
+    "components_missing": 0,
+    "intel_before": 1,
+    "intel_after": 0,
+    "intel_delta": -1,
+    "intel_entered": 0,
+    "intel_left": 1
+  },
+  "items": [
+    {
+      "id": 1,
+      "status": "moved",
+      "name": "Studio.app",
+      "previous_name": "Editor.app",
+      "architecture_before": "intel",
+      "architecture_after": "arm64",
+      "version_changed": true,
+      "bundle_id_changed": false,
+      "intel_before": 1,
+      "intel_after": 0,
+      "intel_delta": -1,
+      "components": [
+        {
+          "status": "changed",
+          "name": "Helper",
+          "before": "intel",
+          "after": "arm64",
+          "intel_delta": -1
+        }
+      ]
+    }
+  ]
+}

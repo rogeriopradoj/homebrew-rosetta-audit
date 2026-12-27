@@ -1,0 +1,527 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rosetta Audit report v1",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 1 },
+    "version": { "type": "string" },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "mode": {
+      "enum": [ "quick", "deep", "research", "compare" ]
+    },
+    "view": {
+      "enum": [ "all", "intel", "summary", "quick", "deep" ]
+    },
+    "partial": { "type": "boolean" },
+    "include_names": { "type": "boolean" },
+    "summary": { "type": "object" },
+    "items": { "type": "array" }
+  },
+  "required": [ "schema_version", "version", "generated_at", "mode", "view", "partial", "include_names", "summary", "items" ],
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "mode": { "const": "quick" },
+        "view": {
+          "enum": [ "all", "intel" ]
+        },
+        "summary": { "$ref": "#/$defs/quickSummary" },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/quick" }
+        }
+      }
+    },
+    {
+      "properties": {
+        "mode": { "const": "deep" },
+        "view": {
+          "enum": [ "all", "intel", "summary" ]
+        },
+        "summary": { "$ref": "#/$defs/deepSummary" },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/deep" }
+        }
+      }
+    },
+    {
+      "properties": {
+        "mode": { "const": "research" },
+        "view": {
+          "enum": [ "intel", "summary" ]
+        },
+        "summary": { "$ref": "#/$defs/researchSummary" },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/research" }
+        }
+      }
+    },
+    {
+      "properties": {
+        "mode": { "const": "compare" },
+        "view": {
+          "enum": [ "quick" ]
+        },
+        "summary": { "$ref": "#/$defs/quickDiffSummary" },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/quickDiff" }
+        }
+      }
+    },
+    {
+      "properties": {
+        "mode": { "const": "compare" },
+        "view": {
+          "enum": [ "deep" ]
+        },
+        "summary": { "$ref": "#/$defs/deepDiffSummary" },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/deepDiff" }
+        }
+      }
+    }
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "view": { "const": "summary" }
+        }
+      },
+      "then": {
+        "properties": {
+          "items": { "maxItems": 0 },
+          "include_names": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "include_names": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "name": false,
+                "previous_name": false,
+                "candidate": false,
+                "check": false,
+                "reviewed": false,
+                "source": false,
+                "workflow": false,
+                "components": {
+                  "items": {
+                    "properties": {
+                      "name": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "items": {
+            "items": {
+              "required": [ "name" ],
+              "properties": {
+                "components": {
+                  "items": {
+                    "required": [ "name" ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "arch": {
+      "enum": [ "arm64", "universal", "intel", "i386", "script", "unknown" ]
+    },
+    "kind": {
+      "enum": [ "intel", "arm64", "universal", "i386", "script", "error", "opaque", "other", "pe_dos", "elf", "media", "archive", "bytecode", "text", "metadata", "unsupported_macho" ]
+    },
+    "quickSummary": {
+      "type": "object",
+      "properties": {
+        "applications": { "$ref": "#/$defs/count" },
+        "arm64": { "$ref": "#/$defs/count" },
+        "universal": { "$ref": "#/$defs/count" },
+        "intel": { "$ref": "#/$defs/count" },
+        "i386": { "$ref": "#/$defs/count" },
+        "intel_mains": { "$ref": "#/$defs/count" },
+        "scripts": { "$ref": "#/$defs/count" },
+        "unresolved": { "$ref": "#/$defs/count" },
+        "discovery_error": {
+          "enum": [
+            0,
+            1
+          ]
+        }
+      },
+      "required": [ "applications", "arm64", "universal", "intel", "i386", "intel_mains", "scripts", "unresolved", "discovery_error" ],
+      "additionalProperties": false
+    },
+    "deepSummary": {
+      "type": "object",
+      "properties": {
+        "applications": { "$ref": "#/$defs/count" },
+        "arm64": { "$ref": "#/$defs/count" },
+        "universal": { "$ref": "#/$defs/count" },
+        "intel": { "$ref": "#/$defs/count" },
+        "i386": { "$ref": "#/$defs/count" },
+        "intel_mains": { "$ref": "#/$defs/count" },
+        "scripts": { "$ref": "#/$defs/count" },
+        "unresolved": { "$ref": "#/$defs/count" },
+        "discovery_error": {
+          "enum": [
+            0,
+            1
+          ]
+        },
+        "candidates": { "$ref": "#/$defs/count" },
+        "intel_components": { "$ref": "#/$defs/count" },
+        "mixed_apps": { "$ref": "#/$defs/count" },
+        "affected_apps": { "$ref": "#/$defs/count" },
+        "embedded": { "$ref": "#/$defs/count" },
+        "standalone": { "$ref": "#/$defs/count" },
+        "standalone_groups": { "$ref": "#/$defs/count" },
+        "high": { "$ref": "#/$defs/count" },
+        "medium": { "$ref": "#/$defs/count" },
+        "low": { "$ref": "#/$defs/count" },
+        "unrecognized": { "$ref": "#/$defs/count" },
+        "errors": { "$ref": "#/$defs/count" },
+        "limit_reached": {
+          "enum": [
+            0,
+            1
+          ]
+        }
+      },
+      "required": [ "applications", "arm64", "universal", "intel", "i386", "intel_mains", "scripts", "unresolved", "discovery_error", "candidates", "intel_components", "mixed_apps", "affected_apps", "embedded", "standalone", "standalone_groups", "high", "medium", "low", "unrecognized", "errors", "limit_reached" ],
+      "additionalProperties": false
+    },
+    "researchSummary": {
+      "type": "object",
+      "properties": {
+        "applications": { "$ref": "#/$defs/count" },
+        "arm64": { "$ref": "#/$defs/count" },
+        "universal": { "$ref": "#/$defs/count" },
+        "intel": { "$ref": "#/$defs/count" },
+        "i386": { "$ref": "#/$defs/count" },
+        "intel_mains": { "$ref": "#/$defs/count" },
+        "scripts": { "$ref": "#/$defs/count" },
+        "unresolved": { "$ref": "#/$defs/count" },
+        "discovery_error": {
+          "enum": [
+            0,
+            1
+          ]
+        },
+        "leads": { "$ref": "#/$defs/count" },
+        "same_product": { "$ref": "#/$defs/count" },
+        "alternatives": { "$ref": "#/$defs/count" },
+        "built_in": { "$ref": "#/$defs/count" },
+        "web": { "$ref": "#/$defs/count" },
+        "unverified": { "$ref": "#/$defs/count" },
+        "high": { "$ref": "#/$defs/count" },
+        "medium": { "$ref": "#/$defs/count" },
+        "low": { "$ref": "#/$defs/count" },
+        "none": { "$ref": "#/$defs/count" },
+        "core": { "$ref": "#/$defs/count" },
+        "partial": { "$ref": "#/$defs/count" },
+        "unknown_fit": { "$ref": "#/$defs/count" }
+      },
+      "required": [ "applications", "arm64", "universal", "intel", "i386", "intel_mains", "scripts", "unresolved", "discovery_error", "leads", "same_product", "alternatives", "built_in", "web", "unverified", "high", "medium", "low", "none", "core", "partial", "unknown_fit" ],
+      "additionalProperties": false
+    },
+    "quickDiffSummary": {
+      "type": "object",
+      "properties": {
+        "apps_added": { "$ref": "#/$defs/count" },
+        "apps_missing": { "$ref": "#/$defs/count" },
+        "apps_moved": { "$ref": "#/$defs/count" },
+        "changed_fields": { "$ref": "#/$defs/count" },
+        "changed_owners": { "$ref": "#/$defs/count" }
+      },
+      "required": [ "apps_added", "apps_missing", "apps_moved", "changed_fields", "changed_owners" ],
+      "additionalProperties": false
+    },
+    "deepDiffSummary": {
+      "type": "object",
+      "properties": {
+        "apps_added": { "$ref": "#/$defs/count" },
+        "apps_missing": { "$ref": "#/$defs/count" },
+        "apps_moved": { "$ref": "#/$defs/count" },
+        "changed_fields": { "$ref": "#/$defs/count" },
+        "changed_owners": { "$ref": "#/$defs/count" },
+        "components_added": { "$ref": "#/$defs/count" },
+        "components_missing": { "$ref": "#/$defs/count" },
+        "intel_before": { "$ref": "#/$defs/count" },
+        "intel_after": { "$ref": "#/$defs/count" },
+        "intel_delta": { "type": "integer" },
+        "intel_entered": { "$ref": "#/$defs/count" },
+        "intel_left": { "$ref": "#/$defs/count" }
+      },
+      "required": [ "apps_added", "apps_missing", "apps_moved", "changed_fields", "changed_owners", "components_added", "components_missing", "intel_before", "intel_after", "intel_delta", "intel_entered", "intel_left" ],
+      "additionalProperties": false
+    },
+    "quick": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": { "type": "string" },
+        "architecture": { "$ref": "#/$defs/arch" }
+      },
+      "required": [ "id", "architecture" ],
+      "additionalProperties": false
+    },
+    "deep": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": { "type": "string" },
+        "architecture": {
+          "enum": [ "arm64", "universal", "intel", "i386", "script", "unknown", "standalone" ]
+        },
+        "intel_components": { "$ref": "#/$defs/count" },
+        "high": { "$ref": "#/$defs/count" },
+        "medium": { "$ref": "#/$defs/count" },
+        "low": { "$ref": "#/$defs/count" }
+      },
+      "required": [ "id", "architecture", "intel_components", "high", "medium", "low" ],
+      "additionalProperties": false
+    },
+    "research": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": { "type": "string" },
+        "architecture": {
+          "enum": [ "intel", "i386", "unknown" ]
+        },
+        "category": {
+          "enum": [ "Same-product", "Alternative", "Web", "Built-in", "Unverified" ]
+        },
+        "confidence": {
+          "enum": [ "high", "medium", "low", "none" ]
+        },
+        "fit": {
+          "enum": [ "core", "partial", "unknown" ]
+        },
+        "candidate": { "type": "string" },
+        "check": { "type": "string" },
+        "reviewed": {
+          "type": "string",
+          "format": "date"
+        },
+        "source": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "workflow": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        }
+      },
+      "required": [ "id", "architecture" ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "architecture": {
+                "enum": [ "intel", "i386" ]
+              }
+            }
+          },
+          "then": {
+            "required": [ "category", "confidence", "fit" ]
+          }
+        }
+      ]
+    },
+    "quickDiff": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": { "type": "string" },
+        "previous_name": { "type": "string" },
+        "status": {
+          "enum": [ "added", "missing", "changed", "moved" ]
+        },
+        "architecture_before": { "$ref": "#/$defs/arch" },
+        "architecture_after": { "$ref": "#/$defs/arch" },
+        "version_changed": { "type": "boolean" },
+        "bundle_id_changed": { "type": "boolean" }
+      },
+      "required": [ "id", "status", "version_changed", "bundle_id_changed" ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [ "changed", "added", "moved" ]
+              }
+            }
+          },
+          "then": {
+            "required": [ "architecture_after" ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [ "changed", "missing", "moved" ]
+              }
+            }
+          },
+          "then": {
+            "required": [ "architecture_before" ]
+          }
+        }
+      ]
+    },
+    "deepDiff": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": { "type": "string" },
+        "previous_name": { "type": "string" },
+        "status": {
+          "enum": [ "added", "missing", "changed", "moved", "standalone" ]
+        },
+        "architecture_before": { "$ref": "#/$defs/arch" },
+        "architecture_after": { "$ref": "#/$defs/arch" },
+        "version_changed": { "type": "boolean" },
+        "bundle_id_changed": { "type": "boolean" },
+        "intel_before": { "$ref": "#/$defs/count" },
+        "intel_after": { "$ref": "#/$defs/count" },
+        "intel_delta": { "type": "integer" },
+        "components": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/component" }
+        }
+      },
+      "required": [ "id", "status", "version_changed", "bundle_id_changed", "intel_before", "intel_after", "intel_delta", "components" ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [ "changed", "added", "moved" ]
+              }
+            }
+          },
+          "then": {
+            "required": [ "architecture_after" ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [ "changed", "missing", "moved" ]
+              }
+            }
+          },
+          "then": {
+            "required": [ "architecture_before" ]
+          }
+        }
+      ]
+    },
+    "component": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "status": {
+          "enum": [ "added", "missing", "changed" ]
+        },
+        "before": { "$ref": "#/$defs/kind" },
+        "after": { "$ref": "#/$defs/kind" },
+        "intel_delta": {
+          "enum": [
+            -1,
+            0,
+            1
+          ],
+          "type": "integer"
+        }
+      },
+      "required": [ "status", "intel_delta" ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [ "added", "changed" ]
+              }
+            }
+          },
+          "then": {
+            "required": [ "after" ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [ "missing", "changed" ]
+              }
+            }
+          },
+          "then": {
+            "required": [ "before" ]
+          }
+        }
+      ]
+    }
+  }
+}

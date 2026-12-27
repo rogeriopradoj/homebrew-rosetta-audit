@@ -3,6 +3,8 @@
 *.webp
 *.txt
 *.json
+!docs/report.schema.json
+!docs/examples/synthetic-*.json
 CONTEXTO*
 private/
 reports/

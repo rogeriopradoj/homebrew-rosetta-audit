@@ -6,6 +6,12 @@
   summary-only output and clean stdout. Check file permissions, symlink
   refusal, collisions, temporary file cleanup and opt-in disclosure.
 - Keep real exports outside Git. Run the following regression checks.
+- Validate the Draft 2020-12 schema and synthetic examples with
+  `ruby tests/validate_schema.rb` when JSONSchemer is already available.
+  Set `SCHEMA_RUBY` to that Ruby executable for additional checks on
+  generated reports in the Bash suite. Set `SCHEMA_GEMS` if needed.
+- Check live and saved comparisons, moves, hidden metadata, partial and
+  incompatible inputs, grouped events and offsetting Intel deltas.
 
 ## 0.4.0 acceptance gates
 

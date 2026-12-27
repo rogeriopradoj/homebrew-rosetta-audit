@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "version": "0.5.0-dev",
+  "generated_at": "2026-12-27T08:07:14Z",
+  "mode": "research",
+  "view": "intel",
+  "partial": false,
+  "include_names": true,
+  "summary": {
+    "applications": 1,
+    "arm64": 0,
+    "universal": 0,
+    "intel": 1,
+    "i386": 0,
+    "intel_mains": 1,
+    "scripts": 0,
+    "unresolved": 0,
+    "discovery_error": 0,
+    "leads": 1,
+    "same_product": 1,
+    "alternatives": 0,
+    "built_in": 0,
+    "web": 0,
+    "unverified": 0,
+    "high": 1,
+    "medium": 0,
+    "low": 0,
+    "none": 0,
+    "core": 1,
+    "partial": 0,
+    "unknown_fit": 0
+  },
+  "items": [
+    {
+      "id": 1,
+      "architecture": "intel",
+      "name": "Editor.app",
+      "category": "Same-product",
+      "confidence": "high",
+      "fit": "core",
+      "candidate": "Visual Studio Code (Apple Silicon or Universal)",
+      "check": "Stable support since 1.54. Check native extensions separately.",
+      "reviewed": "2026-12-27",
+      "source": "https://code.visualstudio.com/updates/v1_54"
+    }
+  ]
+}

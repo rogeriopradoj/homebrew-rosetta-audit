@@ -6,7 +6,7 @@ usage() {
     echo 'Usage: rosetta-audit [--quick | --deep] [--grouped | --summary] [--intel-only] [--intel-details] [--path DIR]...
        rosetta-audit --research [--quick] [--summary | --intel-details] [--path DIR]...
        rosetta-audit [--deep | --quick] [--path DIR]... [--snapshot FILE] [--compare OLD]
-       rosetta-audit --compare OLD NEW
+       rosetta-audit --compare OLD [NEW] [--json FILE] [--markdown FILE] [--include-names]
        rosetta-audit [scan options] [--json FILE] [--markdown FILE] [--include-names]
        rosetta-audit --help | --version
 Use - for one output on stdout. Exports omit names and links by default.
@@ -92,7 +92,8 @@ while (($#)); do
     shift
 done
 (( named && (!exporting || summary) )) && invalid
-(( exporting && (tracking || details) )) && invalid
+(( exporting && details )) && invalid
+if ((exporting && tracking)) && { [[ -n $snapshot ]] || ((intel || grouped || summary)); }; then invalid; fi
 if ((exporting)) && [[ $json_out == "$md_out" ]]; then invalid; fi
 if ((summary && !research)); then deep=1; fi
 (( research && (deep || tracking) )) && invalid
@@ -120,9 +121,15 @@ snapshot_app() {
 }
 
 compare_files() {
-    awk -F '\t' '
+    awk -F '\t' -v structured="${3:-0}" -v names="$named" '
     function fail(msg) { print "Snapshot error: " msg > "/dev/stderr"; bad=1; exit 2 }
     function isIntel(value) { return value=="intel" || value=="i386" }
+    function base(path) {
+        if (!names) return ""
+        sub(/^.*\//,"",path)
+        return path
+    }
+    function metric(key,val) { printf "M\t%s\t%d\n",key,val }
     function detail(owner,line) {
         if (!(owner in rows)) groups[++groupCount]=owner
         lines[owner,++rows[owner]]=line
@@ -133,6 +140,9 @@ compare_files() {
     }
     function component(owner,path,old,new,    delta,marker) {
         delta=isIntel(new)-isIntel(old)
+        if (structured) {
+            events[owner,++eventCount[owner]]=base(path) FS old FS new FS delta
+        }
         marker=""
         if (delta>0) { increases++; marker=" [+Intel]" }
         if (delta<0) { decreases++; marker=" [-Intel]" }
@@ -149,6 +159,15 @@ compare_files() {
     }
     function report(owner,    old,title,start,finish,r) {
         old=(owner in previous ? previous[owner] : owner)
+        if (structured) {
+            title="standalone"
+            if ((2,owner) in arch) title=((1,old) in arch ? (owner in previous ? "moved" : "changed") : "added")
+            else if ((1,old) in arch) title="missing"
+            both=(title=="changed" || title=="moved")
+            printf "G\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\t%d\n",title,base(owner),(title=="moved"?base(old):""),arch[1,old],arch[2,owner],(both && "v" ver[1,old]!="v" ver[2,owner]),(both && ids[1,old]!=ids[2,owner]),counts[1,old],counts[2,owner]
+            for (r=1;r<=eventCount[owner];r++) print "D" FS events[owner,r]
+            return
+        }
         title="Standalone"
         if ((2,owner) in arch) title=((1,old) in arch ? "App" : "Added app")
         else if ((1,old) in arch) title="Missing app"
@@ -164,12 +183,14 @@ compare_files() {
     ended[n] || /[\001-\010\013-\037\177]/ { fail("invalid record") }
     $1=="R" && NF==2 { scope[n]=scope[n] FS $2; next }
     $1=="A" && NF==5 {
+        if (structured && $3 !~ /^(intel|arm64|universal|i386|script|unknown)$/) fail("invalid architecture")
         if ((n,$2) in arch) fail("duplicate app or overlapping roots")
         apps[n,++ac[n]]=$2; arch[n,$2]=$3; ids[n,$2]=$4; ver[n,$2]=$5
         if ($4!="\047\047") { seen[n,$4]++; byid[n,$4]=$2 }
         next
     }
     $1=="C" && NF==4 && mode[n]=="deep" {
+        if (structured && $4 !~ /^(intel|arm64|universal|i386|script|error|opaque|other|pe_dos|elf|media|archive|bytecode|text|metadata|unsupported_macho)$/) fail("invalid component kind")
         k=$2 FS $3
         if ((n,k) in kind) fail("duplicate component or overlapping roots")
         files[n,++cc[n]]=k; kind[n,k]=$4
@@ -182,7 +203,7 @@ compare_files() {
         if (bad) exit 2
         if (n!=2 || !ended[1] || !ended[2] || !scope[1] || !scope[2]) fail("incomplete snapshot")
         if (scope[1]!=scope[2] || mode[1]!=mode[2]) fail("scope or mode mismatch")
-        if (partial) print "Partial coverage: missing entries do not prove removal."
+        if (partial && !structured) print "Partial coverage: missing entries do not prove removal."
         for (i=1;i<=ac[1];i++) {
             a=apps[1,i]; b=a; id=ids[1,a]
             if (!((2,a) in arch) && seen[1,id]==1 && seen[2,id]==1 && !((1,byid[2,id]) in arch)) {
@@ -208,6 +229,20 @@ compare_files() {
         for (i=1;i<=cc[2];i++) {
             k=files[2,i]; if (!(k in matched)) { split(k,p,FS); component(p[1],p[2],"",kind[2,k]) }
         }
+        if (structured) {
+            print "V" FS mode[1]
+            metric("apps_added",added); metric("apps_missing",missing); metric("apps_moved",moves)
+            metric("changed_fields",changes); metric("changed_owners",groupCount)
+            if (mode[1]=="deep") {
+                metric("components_added",gained); metric("components_missing",lost)
+                metric("intel_before",intelCount[1]); metric("intel_after",intelCount[2])
+                metric("intel_delta",intelCount[2]-intelCount[1])
+                metric("intel_entered",increases); metric("intel_left",decreases)
+            }
+            for (i=1;i<=groupCount;i++) report(groups[i])
+            print "END" FS (partial?1:0)
+            exit (partial?1:0)
+        }
         printf "Apps added=%d missing=%d moved=%d | Components added=%d missing=%d | Changed fields=%d\n",added,missing,moves,gained,lost,changes
         if (mode[1]=="deep") printf "Intel components: %d -> %d (net %+d)\n",intelCount[1],intelCount[2],intelCount[2]-intelCount[1]
         if (increases || decreases) printf "Entered Intel count: %d | Left Intel count: %d\n",increases,decreases
@@ -228,11 +263,17 @@ if ((tracking)); then
     if [[ -n $second ]]; then
         if [[ $second != /* ]]; then second=$PWD/$second; fi
         PATH=/usr/bin:/bin:/usr/sbin:/sbin
-        compare_files "$baseline" "$second"
-        exit $?
+        if ((!exporting)); then
+            compare_files "$baseline" "$second"
+            exit $?
+        fi
     fi
+fi
+if ((tracking)) && [[ -z $second ]]; then
     if ((!quick)); then deep=1; fi
     if ((deep && !grouped && !details)); then summary=1; fi
+fi
+if ((tracking && !exporting)); then
     umask 077
     if [[ -n $snapshot ]]; then
         if [[ $snapshot != /* ]]; then snapshot=$PWD/$snapshot; fi
@@ -950,9 +991,47 @@ render_export() {
         return v
     }
     function field(key,value) { return ", " q(key) ": " q(value) }
+    function flag(v) { return v+0 ? "true" : "false" }
     BEGIN {
         for (i=33;i<=126;i++) if (sprintf("%c",i) ~ /[[:punct:]]/) entity[sprintf("%c",i)]="&#" i ";"
         split("category confidence fit candidate check reviewed source workflow",keys," ")
+    }
+    $1=="V" && mode=="compare" { scope=$2; next }
+    $1=="G" && NF==10 {
+        n++
+        if (fmt=="json") {
+            line="{\"id\":" n field("status",$2)
+            if (named) line=line field("name",$3)
+            if (named && $2=="moved") line=line field("previous_name",$4)
+            if ($5!="") line=line field("architecture_before",$5)
+            if ($6!="") line=line field("architecture_after",$6)
+            line=line ", \"version_changed\":" flag($7) ", \"bundle_id_changed\":" flag($8)
+            if (scope=="deep") line=line ", \"intel_before\":" $9 ", \"intel_after\":" $10 ", \"intel_delta\":" ($10-$9) ", \"components\":["
+            rows[n]=line
+        } else {
+            line="### #" n " " $2 (named?" — " md($3):"") "\n"
+            if (named && $2=="moved") line=line "\n- Moved from " md($4)
+            if ($5!="" || $6!="") line=line "\n- Architecture: " ($5!=""?$5:"—") " → " ($6!=""?$6:"—")
+            if ($7) line=line "\n- Version changed"
+            if ($8) line=line "\n- Bundle ID changed"
+            if (scope=="deep") line=line sprintf("\n- Intel components: %d → %d (%+d)",$9,$10,$10-$9)
+            rows[n]=line
+        }
+        next
+    }
+    $1=="D" && NF==5 && n && scope=="deep" {
+        change=($3==""?"added":$4==""?"missing":"changed")
+        if (fmt=="json") {
+            line="{\"status\":" q(change)
+            if (named) line=line field("name",$2)
+            if ($3!="") line=line field("before",$3)
+            if ($4!="") line=line field("after",$4)
+            event[++e]=(seen[n]++?",":"") line ", \"intel_delta\":" $5 "}"
+        } else {
+            event[++e]="  - " change (named?" " md($2):"") ": " ($3!=""?$3:"—") " → " ($4!=""?$4:"—") sprintf(" (Intel %+d)",$5)
+        }
+        owner[e]=n
+        next
     }
     $1=="R" && NF>=7 {
         n++
@@ -983,7 +1062,13 @@ render_export() {
             printf "\"summary\":{"
             for (i=1;i<=m;i++) printf "%s%s:%s",(i==1?"":","),q(metrics[i]),values[i]
             print "},\n\"items\":["
-            for (i=1;i<=n;i++) print rows[i] (i<n?",":"")
+            for (i=1;i<=n;i++) {
+                print rows[i] (mode!="compare" && i<n?",":"")
+                if (mode=="compare") {
+                    while (j<e && owner[j+1]==i) print event[++j]
+                    print (scope=="deep"?"]":"") "}" (i<n?",":"")
+                }
+            }
             print "]}"
         } else {
             print "# Rosetta Audit " version " — " mode "\n"
@@ -991,7 +1076,14 @@ render_export() {
             print "Static findings do not establish runtime use or safe removal.\n"
             print "## Summary\n\n| Metric | Count |\n|---|---:|"
             for (i=1;i<=m;i++) { gsub(/_/," ",metrics[i]); print "| " metrics[i] " | " values[i] " |" }
-            if (n) {
+            if (mode=="compare") {
+                print "\nMissing items alone do not establish removal."
+                if (!n) print "\nNo changes detected."
+                for (i=1;i<=n;i++) {
+                    print "\n" rows[i]
+                    while (j<e && owner[j+1]==i) print event[++j]
+                }
+            } else if (n) {
                 print "\n## Findings\n"
                 print "| ID | " (named?"Name | ":"") "Architecture |" (mode=="deep"?" Intel files | High | Medium | Low |":mode=="research"?" Category | Confidence | Fit |":"")
                 print "|---:|" (named?"---|":"") "---|" (mode=="deep"?"---:|---:|---:|---:|":mode=="research"?"---|---|---|":"")
@@ -1004,7 +1096,7 @@ render_export() {
 
 export_scan() {
     local records stamp report_mode=quick scope_view=all dest rc=0
-    local json_tmp='' md_tmp=''
+    local json_tmp='' md_tmp='' live=''
     ((deep)) && report_mode=deep
     ((research)) && report_mode=research
     ((intel)) && scope_view=intel
@@ -1022,10 +1114,25 @@ export_scan() {
     done
     if [[ -n $json_out && -n $md_out && ${json_out##*/} == "${md_out##*/}" && ${json_out%/*}/ -ef ${md_out%/*}/ ]]; then invalid; fi
     records=$(mktemp "${TMPDIR:-/tmp}/.rosetta-audit.XXXXXXXX") || exit 2
-    trap 'rm -f "$records" ${json_tmp:+"$json_tmp"} ${md_tmp:+"$md_tmp"}' EXIT
+    trap 'rm -f "$records" ${json_tmp:+"$json_tmp"} ${md_tmp:+"$md_tmp"} ${live:+"$live"}' EXIT
     trap 'exit 2' HUP INT TERM
     stamp=$(date -u +%FT%TZ) || exit 2
-    discover | scan 4>"$records" >/dev/null || rc=$?
+    if ((tracking)); then
+        if [[ -z $second ]]; then
+            live=$(mktemp "${TMPDIR:-/tmp}/.rosetta-audit.XXXXXXXX") || exit 2
+            {
+                record 'RA1\t%s\t%s\n' "$report_mode" "$stamp"
+                for root in "${roots[@]}"; do record 'R\t%q\n' "$root"; done
+                discover | exporting=0 scan >/dev/null || rc=$?
+            } 3>"$live"
+            ((rc<2)) || exit 2
+            second=$live
+        fi
+        report_mode=compare
+        compare_files "$baseline" "$second" 1 >"$records" || rc=$?
+    else
+        discover | scan 4>"$records" >/dev/null || rc=$?
+    fi
     ((rc<2)) || exit 2
     if [[ -n $json_out ]]; then
         json_tmp=$(mktemp "$json_dir/.rosetta-audit.XXXXXXXX") || exit 2
