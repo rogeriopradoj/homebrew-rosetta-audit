@@ -3,9 +3,11 @@
 - 0.1.0 — Released main-executable scan and installation clues.
 - 0.2.0 — Group Intel components by parent, check
   standalone drivers and plugins, and report deep scan limits.
-- 0.3.0 — Separate observed translation from possible dependencies.
+- 0.3.0 — Private snapshots and grouped local comparisons. The original
+  goal of distinguishing observed translation from possible dependencies
+  remains open. See the [acceptance gates](acceptance.md).
 - 0.4.0 — Offer opt-in migration research with dated sources.
-- 0.5.0 — Add JSON, Markdown and optional local comparisons.
+- 0.5.0 — Add JSON and Markdown reports.
 - 1.0.0 — Review coverage, support and maintenance needs.
 
 ## Release checklist

@@ -1,4 +1,38 @@
-# 0.2.0 acceptance gates
+# 0.3.0 acceptance gates
+
+## Private snapshots and comparisons
+
+- Keep existing RA1 snapshots readable. Use explicit destinations, mode
+  0600 and no overwrite. Reject symlink inputs and destinations. Keep real
+  inventories, paths and reports outside Git. Use synthetic fixtures in CI.
+- Compare a baseline against a fresh scan and against a saved inventory.
+  Use identical ordered roots and mode. Verify the baseline checksum is
+  unchanged and a comparison alone leaves no persistent inventory.
+- Require exit 0 for complete comparisons, including differences. Preserve
+  partial coverage from either side with a warning and exit 1, even if no
+  changes appear. Reject truncated files, bad counts and incompatible
+  scopes or modes with exit 2.
+- Exercise additions, missing apps, version and architecture changes.
+  Match moves only for unambiguous bundle IDs. Keep relative component
+  paths under the correct owner after a move. Group standalone items
+  separately. Omit component deltas for quick comparisons.
+- Reconcile deep Intel counts across all owners, including unchanged files.
+  The sum of owner deltas and entries minus exits must both equal the
+  global delta. Cover opposite transitions with zero net change and
+  reclassification at a stable path. Count i386 and Intel-only x86_64.
+- On Apple silicon, reconcile the fresh summary with the comparison.
+  Investigate discrepancies through read-only metadata and file headers.
+  Missing entries alone cannot establish an uninstall. Architecture
+  changes cannot establish runtime use.
+
+## Open scope and release checks
+
+- Resolve the original observed-translation milestone before release.
+  The scanner reports its own translation state. Per-app runtime evidence
+  is still pending and must stay distinct from static inventory changes.
+- Align the CLI, tests, package name, CI archive path, release instructions
+  and formula with the candidate version during release preparation.
+  Keep the following regression and distribution checks from 0.2.0.
 
 ## Local regression checks
 
