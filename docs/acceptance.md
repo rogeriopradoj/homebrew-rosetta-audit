@@ -1,4 +1,15 @@
-# 0.5.0 acceptance gates
+# 0.6.0-dev acceptance gates
+
+## Runtime observation
+
+- Require explicit opt-in and confirmed Apple silicon. Read only real-user
+  process flags by default. Never request arguments or launch a target.
+- Cover set and unset bits, unrelated high bits, malformed rows, empty
+  results, unavailable probes, nested bundles and missing names.
+- Only show basenames on request. Reject incompatible options before I/O.
+  Keep RA1 and report schema v1 independent of process observations.
+- Verify on a Mac without starting Intel code. Record whether a positive
+  flag was actually observed. Synthetic positives alone test parsing.
 
 ## Report compatibility
 

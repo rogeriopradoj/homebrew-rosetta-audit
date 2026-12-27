@@ -9,8 +9,11 @@
   for Intel mains with dated publisher links and explicit coverage gaps.
 - 0.5.0 — JSON and Markdown reports for quick, deep, migration research
   and snapshot comparisons. JSON Schema v1 defines the export contract.
-- Future work (unscheduled) — Investigate observed per-app translation
-  separately from static architecture evidence.
+- 0.6.0 (in development) — Runtime observations. First increment:
+  opt-in `--running` for current-user translation flags and optional
+  executable and enclosing app names. Keep static findings separate.
+  Next, evaluate reliable app grouping and process visibility limits
+  before adding runtime data to any export contract.
 - 1.0.0 — Review coverage, support and maintenance needs.
 
 ## Release checklist
@@ -23,7 +26,7 @@ with the private build and retain the exact compressed file.
 ```sh
 /bin/bash scripts/test_reports.sh
 /bin/bash scripts/package.sh
-/bin/bash scripts/test_reports.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.5.0/bin/rosetta-audit"
+/bin/bash scripts/test_reports.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.6.0-dev/bin/rosetta-audit"
 ```
 
 Tag the recorded source commit. A later formula-only commit changes the

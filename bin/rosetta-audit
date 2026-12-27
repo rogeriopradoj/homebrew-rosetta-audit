@@ -1,14 +1,16 @@
 #!/bin/bash
 set -u
 export LC_ALL=C
-release=0.5.0
+release=0.6.0-dev
 usage() {
     echo 'Usage: rosetta-audit [--quick | --deep] [--grouped | --summary] [--intel-only] [--intel-details] [--path DIR]...
        rosetta-audit --research [--quick] [--summary | --intel-details] [--path DIR]...
        rosetta-audit [--deep | --quick] [--path DIR]... [--snapshot FILE] [--compare OLD]
        rosetta-audit --compare OLD [NEW] [--json FILE] [--markdown FILE] [--include-names]
        rosetta-audit [scan options] [--json FILE] [--markdown FILE] [--include-names]
+       rosetta-audit --running [--include-names]
        rosetta-audit --help | --version
+--running observes current user process flags only. Names are opt-in basenames.
 Use - for one output on stdout. Exports omit names and links by default.
 --include-names adds basenames and research references. Use new private files.
 --research shows dated offline migration leads for Intel app mains only.
@@ -24,6 +26,57 @@ Explicit paths replace defaults. Intel filtering preserves unknowns and totals.
 --intel-details adds version, executable and local installation clues for Intel rows.'
 }
 invalid() { usage >&2; exit 2; }
+# Keep process evidence separate from the disk inventory and RA1.
+running_report() {
+    local fields=flags= rows
+    if [[ $(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null) != 1 ]]; then
+        echo 'Cannot observe translation without confirmed Apple silicon hardware.' >&2
+        return 1
+    fi
+    if ((named)); then fields=flags=,comm=; fi
+    if ! rows=$(/bin/ps -ww -U "$UID" -o "$fields" 2>/dev/null); then
+        echo 'Process list unavailable.' >&2
+        return 1
+    fi
+    printf '%s\n' "$rows" | /usr/bin/awk -v names="$named" '
+    {
+        flags=tolower($1)
+        sub(/^0x/, "", flags)
+        if (flags !~ /^[0-9a-f]+$/ || length(flags)>8) { bad++; next }
+        seen++
+        # macOS ps flags are hex. sys/proc.h P_TRANSLATED = 0x00020000.
+        if (flags !~ /[2367abef]....$/) next
+        translated++
+        if (names) {
+            sub(/^[[:space:]]*[^[:space:]]+[[:space:]]*/, "")
+            gsub(/[[:cntrl:]]/, "?")
+            owner=""
+            count=split($0, parts, "/")
+            for (i=1; i<count; i++)
+                if (parts[i] ~ /\.app$/) { owner=parts[i]; break }
+            exe=parts[count]
+            if (!length(exe) || exe=="-" || exe=="?") { missing++; next }
+            print "Translated executable: " exe (owner ? " (inside " owner ")" : "")
+        }
+    }
+    END {
+        if (!seen) { print "No usable process observations."; exit 1 }
+        printf "Current user processes: %d | Translated: %d | Unreadable rows: %d\n", seen, translated, bad
+        if (missing) printf "Unavailable translated names: %d\n", missing
+        print "Point-in-time observation only. Helpers count separately. No usage history."
+        if (bad || missing) exit 1
+    }'
+}
+if [[ ${1-} == --running || ( ${1-} == --include-names && ${2-} == --running ) ]]; then
+    named=0
+    if (($# == 2)) && [[ $1 != "$2" && ( $1 == --include-names || $2 == --include-names ) ]]; then
+        named=1
+    elif (($# != 1)); then
+        invalid
+    fi
+    running_report
+    exit $?
+fi
 case ${1-} in --version|--help|-h) (($# == 1)) || invalid ;; esac
 OPT=${1-}
 intel=0

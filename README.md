@@ -23,6 +23,28 @@ bin/rosetta-audit --help
 bin/rosetta-audit --version
 ```
 
+### Running processes (0.6.0 development checkout)
+
+```sh
+bin/rosetta-audit --running
+bin/rosetta-audit --running --include-names
+```
+
+On Apple silicon this reads one macOS `ps` listing for the current real
+user. It counts visible processes with the hexadecimal `P_TRANSLATED`
+flag (0x00020000). The default requests flags alone. With names enabled,
+the CLI also requests executable paths and displays only translated
+executable basenames and the outermost enclosing .app name when present.
+Names can be sensitive. A path is a clue, not proof of ownership.
+
+Helpers count separately. A translated helper does not establish that
+the app main is translated. Zero means no flag was observed in this
+sample. Other users, hidden or short-lived processes and past activity
+may be missed. No process is launched for inspection or monitored over
+time. Exit 0 includes positive observations. Exit 1 indicates unavailable
+or incomplete evidence. This standalone terminal mode rejects scan,
+snapshot and export options with exit 2.
+
 ### JSON and Markdown exports (0.5.0 or later)
 
 Choose a private directory outside Git. Both destinations must be new.

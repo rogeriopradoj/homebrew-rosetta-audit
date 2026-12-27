@@ -45,8 +45,58 @@ bundle Script
 printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" > "$exe"
 chmod +x "$exe"
 ln -s "$tmp" "$tmp/loop"
-[[ $($cli --version) == 'rosetta-audit 0.5.0' ]]
+[[ $($cli --version) == 'rosetta-audit 0.6.0-dev' ]]
 $cli --help | grep -q Usage
+# Replace only the two process probes in a disposable CLI copy.
+# shellcheck disable=SC2016
+sed -e 's|/usr/sbin/sysctl -n hw.optional.arm64|echo "$TEST_ARM"|' \
+    -e 's|/bin/ps -ww -U "$UID" -o "$fields"|mock_processes "$fields"|' \
+    "$cli" > "$tmp/process-cli"
+grep -Fq 'mock_processes ' "$tmp/process-cli"
+mock_processes() {
+    [[ $1 == "$TEST_FIELDS" ]] || return 2
+    printf '%s\n' "$TEST_ROWS"
+    return "$TEST_STATUS"
+}
+running_case() {
+    local expected=$1 rc=0
+    shift
+    # shellcheck source=/dev/null
+    output=$(source "$tmp/process-cli" "$@" 2>&1) || rc=$?
+    [[ $rc == "$expected" ]]
+}
+export TEST_ARM=1
+TEST_FIELDS=flags= TEST_STATUS=0
+TEST_ROWS=$'4004\n10000\n20000\n0x00060001\n800a0000\nFFFFFFFF\n200000'
+running_case 0 --running
+[[ $output == *'processes: 7 | Translated: 4 | Unreadable rows: 0'* && $output != *executable* ]]
+TEST_ROWS=4004
+running_case 0 --running
+[[ $output == *'Translated: 0 '* ]]
+TEST_ROWS=$'4004\nbogus\n100020000'
+running_case 1 --running
+[[ $output == *'Unreadable rows: 2'* ]]
+TEST_ROWS=''
+running_case 1 --running
+[[ $output != *'Translated: 0'* ]]
+TEST_ROWS=20000 TEST_STATUS=1
+running_case 1 --running
+[[ $output == *'Process list unavailable'* ]]
+TEST_STATUS=0 TEST_ARM=0
+running_case 1 --running
+[[ $output == *'Apple silicon'* ]]
+TEST_ARM=1 TEST_FIELDS=flags=,comm=
+TEST_ROWS=$'4004 /private/Native\n20001 /private/My App.app/Contents/Helper.app/Contents/MacOS/Test Helper\n20000 /private/tool'
+running_case 0 --running --include-names
+[[ $output == *'Test Helper (inside My App.app)'* && $output == *'executable: tool'* ]]
+[[ $output != *private* && $output != *Native* && $output != *Helper.app* ]]
+TEST_ROWS='20000 -'
+running_case 1 --include-names --running
+[[ $output == *'Unavailable translated names: 1'* ]]
+running_case 2 --running --deep
+running_case 2 --running --json "$tmp/forbidden"
+running_case 2 --running --running
+[[ ! -e $tmp/forbidden ]]
 out=$($cli --quick --path "$tmp")
 echo "$out"
 [[ $out == *'Total=6 arm64=1 universal=2 intel=1 i386=1 script=1 unknown=0' && ! -e $tmp/ran ]]
