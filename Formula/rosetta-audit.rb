@@ -1,14 +1,15 @@
 class RosettaAudit < Formula
   desc "Inspect macOS apps, helpers, plugins and drivers for Intel-only binaries"
   homepage "https://github.com/rogeriopradoj/homebrew-rosetta-audit"
-  url "https://github.com/rogeriopradoj/homebrew-rosetta-audit/releases/download/v0.4.0/rosetta-audit-0.4.0.tar.gz"
-  sha256 "2405bc81e46fb64609eac4e124754d19263c05c060ee42331e87cbc7e0b1ac69"
+  url "https://github.com/rogeriopradoj/homebrew-rosetta-audit/releases/download/v0.5.0/rosetta-audit-0.5.0.tar.gz"
+  sha256 "56d2ef5b76dfb021b25131aab50c130f8e4ccd117008d411e21c75ddf415c4dc"
   license "MIT"
 
   depends_on :macos
 
   def install
     bin.install "bin/rosetta-audit"
+    pkgshare.install "docs/report.schema.json"
   end
 
   test do
@@ -33,6 +34,15 @@ class RosettaAudit < Formula
     report = shell_output("#{bin}/rosetta-audit --compare before.ra1 after.ra1")
     assert_match "Intel components: 1 -> 0 (net -1)", report
     assert_match "Helper: intel -> arm64 [-Intel]", report
+    assert_path_exists pkgshare/"report.schema.json"
+    system bin/"rosetta-audit", "--compare", "before.ra1", "after.ra1",
+           "--json", "changes.json", "--markdown", "changes.md"
+    changes = JSON.parse((testpath/"changes.json").read)
+    assert_equal 1, changes.fetch("schema_version")
+    assert_equal(-1, changes.dig("summary", "intel_delta"))
+    markdown = (testpath/"changes.md").read
+    assert_match "Intel components", markdown
+    refute_match "Example.app", markdown
 
     (contents/"MacOS/Example").binwrite [0xfeedfacf, 0x01000007, 3, 2, 0, 0, 0, 0].pack("V8")
     research = shell_output("#{bin}/rosetta-audit --research --path Example.app")
