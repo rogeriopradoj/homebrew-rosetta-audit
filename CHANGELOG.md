@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0 — JSON and Markdown Reports
+
+- Export quick, deep and migration research scans with `--json FILE`
+  and `--markdown FILE`. Request both formats in one pass or send one
+  to stdout with `-`.
+- Export live and saved snapshot comparisons with per-owner changes,
+  component transitions and signed Intel deltas. Partial coverage stays
+  visible in both formats and returns exit status 1.
+- Omit names and research links by default. Use `--include-names` for
+  basenames and dated research references. File destinations must be
+  new. Reports are plaintext with owner-only permissions.
+- Ship JSON Schema v1 (Draft 2020-12) and synthetic reports for all
+  four modes. CI checks examples, generated reports and invalid cases
+  against the source and packaged schema.
+
+Existing terminal reports and private RA1 snapshots remain available.
+Reports are for reading and automation. Use RA1 files as comparison inputs.
+
 ## 0.4.0 — Migration Research
 
 - Use `--research` to look up Intel main executables in an offline

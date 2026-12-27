@@ -23,10 +23,11 @@ bin/rosetta-audit --help
 bin/rosetta-audit --version
 ```
 
-### JSON and Markdown exports (0.5.0 development checkout)
+### JSON and Markdown exports (0.5.0 or later)
 
 Choose a private directory outside Git. Both destinations must be new.
-Requesting both formats runs the scan once.
+Requesting both formats runs the scan once. These examples use a source
+checkout. With Homebrew, use `rosetta-audit` instead of `bin/rosetta-audit`.
 
 ```sh
 dir="$HOME/Library/Application Support/rosetta-audit/reports"
@@ -39,6 +40,8 @@ bin/rosetta-audit --research --include-names --markdown "$dir/review.md"
 Use `-` for one format on stdout. The CLI replaces its normal report and
 keeps progress and diagnostics on stderr. Diagnostics may contain paths.
 Files are plaintext, mode 0600. Shell redirection controls its own permissions.
+Each file is created independently. If writing the second file fails,
+the first may already exist.
 Exports omit paths, host details, bundle IDs and installation records.
 Rows use report-local numbers. Aggregate counts and rare combinations can
 still reveal software details. Review before sharing. Explicit

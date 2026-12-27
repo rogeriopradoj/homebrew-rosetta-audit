@@ -45,6 +45,7 @@ end
   abort "Schema violation in #{File.basename(path)} at #{error['data_pointer']}" if error
   abort "Inconsistent totals in #{File.basename(path)}" unless totals_match?(report)
   next unless examples.include?(path)
+  abort "Example version differs from CLI" unless report["version"] == ENV.fetch("REPORT_VERSION", report["version"])
   md = File.read(path.sub(/\.json$/, ".md"))
   abort "Example modes differ" unless path.end_with?("synthetic-#{report['mode']}.json")
   abort "Example metadata differs" unless md.include?(report["generated_at"]) && md.include?(report["version"])

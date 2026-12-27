@@ -22,6 +22,8 @@ if [[ -z ${SCHEMA_RUBY:-} ]]; then
 fi
 : "${SCHEMA_RUBY:?JSONSchemer unavailable. Set SCHEMA_RUBY and optionally SCHEMA_GEMS.}"
 export SCHEMA_RUBY SCHEMA_GEMS
+version_output=$("${1:-bin/rosetta-audit}" --version)
+export REPORT_VERSION="${version_output#rosetta-audit }"
 if (($#)); then
     export REPORT_DOCS="${1%/bin/rosetta-audit}/docs"
 else

@@ -45,7 +45,7 @@ bundle Script
 printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" > "$exe"
 chmod +x "$exe"
 ln -s "$tmp" "$tmp/loop"
-[[ $($cli --version) == 'rosetta-audit 0.5.0-dev' ]]
+[[ $($cli --version) == 'rosetta-audit 0.5.0' ]]
 $cli --help | grep -q Usage
 out=$($cli --quick --path "$tmp")
 echo "$out"
