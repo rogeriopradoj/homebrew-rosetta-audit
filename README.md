@@ -68,11 +68,14 @@ Matches use exact, case-sensitive bundle IDs except for the CrossOver helper
 family. A PowerShell hint additionally requires the Menu Helper executable
 and an exact original menu value. No bottle contents are inspected.
 Names alone cannot trigger a suggestion. IDs can be spoofed.
-The date is when the linked evidence was reviewed, independent
+The primary link documents the lead. A second workflow link can clarify
+device restrictions or data loss risks. The date is when the linked evidence was reviewed, independent
 of publication and scan dates. Recheck current downloads, system requirements,
 plugins, hardware and data compatibility before switching. Several apps may
 share a suggestion. Counts refer to apps. Unresolved mains are separate
 and still affect the exit status. Missing catalog entries do not.
+Maintainers [review sources](docs/acceptance.md#source-maintenance) before
+release and at least every 90 days. Installed catalogs do not refresh online.
 
 ### Private Snapshots & Comparison (0.3.0 or later)
 

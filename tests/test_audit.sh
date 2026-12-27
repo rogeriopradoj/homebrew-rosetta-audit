@@ -455,6 +455,9 @@ for candidate in 'GitHub Desktop' 'calibre' 'Logi Options+'; do
     [[ $(grep -Fc "Alternative: $candidate (" <<< "$out") == 2 ]]
 done
 [[ $out == *'Alternative: Prism Launcher ('* && $out == *'Alternative: yt-dlp ('* ]]
+[[ $out == *'https://github.com/apps/desktop'* && $out == *'Getting-Started-Logi-Options'* ]]
+[[ $out == *'Email delivery depends'* && $out == *'USB ebook transfer only'* ]]
+[[ $(grep -Ec '^  Workflow reviewed [0-9]{4}-[0-9]{2}-[0-9]{2}: https://manual.calibre-ebook.com/faq.html$' <<< "$out") == 2 ]]
 [[ $(grep -Fc 'Source reviewed' <<< "$out") == $(grep -Fc '  Check: ' <<< "$out") ]]
 [[ $out == *'Confidence: high=10 medium=0 low=0 none=4'* ]]
 [[ $out == *'Functional fit: core=1 partial=9 unknown=4'* ]]
@@ -509,4 +512,18 @@ check_scan 2 Usage --research --grouped
 check_scan 2 Usage --research --compare "$before" "$after"
 check_scan 2 Usage --research --snapshot "$tmp/forbidden"
 [[ ! -e $tmp/forbidden && ! -e $tmp/ran ]]
+# Date boundaries are relative to UTC. Never edit the real catalog.
+source_fixture() {
+    printf "migration_lead Alternative high partial %s 'Synthetic' %s\n" "$1" "\\"
+    printf "    'Check compatibility.' %s\n" "\\"
+    printf '    %s ;;\n' "$2"
+}
+source_fixture "$(date -u -v-90d +%F)" https://example.org/test > "$tmp/catalog"
+/bin/bash scripts/check_sources.sh "$tmp/catalog"
+for day in 2025-02-29 "$(date -u -v+1d +%F)" "$(date -u -v-91d +%F)"; do
+    source_fixture "$day" https://example.org/test > "$tmp/catalog"
+    if /bin/bash scripts/check_sources.sh "$tmp/catalog" >/dev/null 2>&1; then exit 1; fi
+done
+source_fixture "$(date -u +%F)" http://example.org/test > "$tmp/catalog"
+if /bin/bash scripts/check_sources.sh "$tmp/catalog" >/dev/null 2>&1; then exit 1; fi
 echo PASS

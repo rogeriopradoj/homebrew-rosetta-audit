@@ -16,7 +16,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check shell scripts
-        run: shellcheck bin/rosetta-audit tests/test_audit.sh scripts/package.sh
+        run: shellcheck bin/rosetta-audit tests/test_audit.sh scripts/package.sh scripts/check_sources.sh
 
   test:
     runs-on: macos-latest
@@ -30,6 +30,8 @@ jobs:
           /bin/bash -n bin/rosetta-audit
           /bin/bash -n tests/test_audit.sh
           /bin/bash -n scripts/package.sh
+          /bin/bash -n scripts/check_sources.sh
+          /bin/bash scripts/check_sources.sh
           /bin/bash tests/test_audit.sh
       - name: Test the release archive without installing
         shell: bash

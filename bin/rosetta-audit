@@ -586,7 +586,7 @@ group_row() {
 # Fixed publisher links only. Bundle metadata selects a record, never a URL.
 # Review dates refer to the cited evidence, independent of the scan clock.
 migration_lead() {
-    local category=$1 confidence=$2 fit=$3 reviewed=$4 candidate=$5 note=$6 url=$7
+    local category=$1 confidence=$2 fit=$3 reviewed=$4 candidate=$5 note=$6 url=$7 workflow=${8-}
     case $category in
         Same-product) ((same_product++)) ;;
         Alternative) ((alternatives++)) ;;
@@ -597,6 +597,7 @@ migration_lead() {
     printf '  %s: %s\n' "$category" "$candidate"
     migration_rating "$confidence" "$fit"
     printf '  Check: %s\n  Source reviewed %s: %s\n' "$note" "$reviewed" "$url"
+    if [[ -n $workflow ]]; then printf '  Workflow reviewed %s: %s\n' "$reviewed" "$workflow"; fi
 }
 
 migration_rating() {
@@ -628,7 +629,7 @@ research_app() {
                 https://maps.google.com/intl/en/earth/ ;;
         'HTML Mangareader'|https://git.io/hakuneko)
             migration_lead Alternative medium partial 2026-12-27 'Manga Viewer (Apple Silicon Mac)' \
-                'Local CBZ/CBR reading only. No HTML, download or connector parity established.' \
+                'Local CBZ/CBR reading only. Mac features may be limited. No download or connector parity established.' \
                 https://apps.apple.com/us/app/manga-viewer-cbz-cbr-reader/id1309007086 ;;
         com.apple.ScriptEditor.id.IRPF2022)
             migration_lead Unverified none unknown 2026-12-27 'IRPF 2022 (calendar year 2021)' \
@@ -640,8 +641,8 @@ research_app() {
                 https://support.apple.com/guide/facetime/use-shareplay-to-watch-and-listen-together-fctm725416ba/36/mac/27 ;;
         com.reiboot.ReiBoot)
             migration_lead Built-in medium partial 2026-12-27 'Finder (iPhone recovery)' \
-                'Limited to Apple recovery workflows. Restore erases data.' \
-                https://support.apple.com/en-us/118106 ;;
+                'Only for supported iPhone recovery cases. No data-preserving repair guarantee. Restore erases data.' \
+                https://support.apple.com/en-us/118106 https://support.apple.com/en-euro/guide/iphone/iph7a2a9399b/27/ios/27 ;;
         com.simplestfilerenamer.simplestfilerenamer)
             migration_lead Built-in medium partial 2026-12-27 'Finder (batch rename)' \
                 'Replace text, add text or format names. Verify any custom rules separately.' \
@@ -671,28 +672,32 @@ research_app() {
                 https://code.visualstudio.com/updates/v1_54 ;;
         com.jetpackduba.gitnuro|com.github.Murmele.Gittyup)
             migration_lead Alternative high partial 2026-12-27 'GitHub Desktop (Apple Silicon)' \
-                'Compare Git hosting, authentication and advanced operations.' \
-                https://desktop.github.com/download/ ;;
+                'Compare local Git commits and branches. Verify hosting, authentication and advanced operations.' \
+                https://github.com/apps/desktop ;;
         org.openemu.OpenEmu)
             migration_lead Alternative high partial 2026-12-27 'RetroArch (Universal)' \
                 'Verify core availability and save compatibility before migrating.' \
                 https://docs.libretro.com/guides/install-macos/ ;;
         com.mojang.minecraftlauncher)
             migration_lead Alternative high partial 2026-12-27 'Prism Launcher (Universal)' \
-                'Check macOS requirements, Java edition, account and mod support.' \
+                'For Java Edition only. Check macOS requirements, account, Java runtime and mod support.' \
                 https://prismlauncher.org/download/macos/ ;;
         de.clipgrab.ClipGrab)
             migration_lead Alternative high partial 2026-12-27 'yt-dlp (Universal macOS CLI)' \
-                'Command-line workflow. Verify format and conversion dependencies.' \
+                'Command line only. Verify site support and FFmpeg requirements for merging or conversion.' \
                 https://github.com/yt-dlp/yt-dlp/blob/master/README.md#release-files ;;
-        com.amazon.SendToKindle|com.amazon.UsbFileManager)
+        com.amazon.SendToKindle)
             migration_lead Alternative high partial 2026-12-27 'calibre (Apple Silicon since 6.0)' \
-                'Local ebook management only. Verify device, USB and DRM support separately.' \
-                https://calibre-ebook.com/new-in/fifteen ;;
+                'Email delivery depends on sender approval and file format. Amazon cloud sync is not assured.' \
+                https://calibre-ebook.com/new-in/fifteen https://manual.calibre-ebook.com/faq.html ;;
+        com.amazon.UsbFileManager)
+            migration_lead Alternative high partial 2026-12-27 'calibre (Apple Silicon since 6.0)' \
+                'USB ebook transfer only. Verify device generation, MTP access and other connected apps.' \
+                https://calibre-ebook.com/new-in/fifteen https://manual.calibre-ebook.com/faq.html ;;
         'com.Logitech.Control Center.LCC Connection Utility'|com.logitech.unifying.assistant)
-            migration_lead Alternative high partial 2026-12-27 'Logi Options+ (Apple Silicon since 0.90)' \
-                'Verify device and receiver support. Pairing utilities can differ.' \
-                https://support.logi.com/hc/en-gb/articles/4423004483095-Does-Options-have-native-support-for-Apple-silicon-M1-computers ;;
+            migration_lead Alternative high partial 2026-12-27 'Logi Options+ (Apple Silicon)' \
+                'Pair supported Unifying receivers only after checking the exact device. Legacy LCC support varies.' \
+                https://support.logi.com/hc/en-gb/articles/26234733929111-Getting-Started-Logi-Options ;;
         *)
             ((unmatched++))
             if [[ -z $id ]]; then echo '  Unverified: missing or unreadable bundle ID.'

@@ -1,7 +1,31 @@
-# 0.4.0 development checks
+# 0.4.0 acceptance gates
+
+## Source maintenance
+
+1. Review each record before release and at least every 90 calendar days
+   in UTC. Recheck sooner after redirects, withdrawn builds, changed
+   platform requirements or reports of incorrect matches. Compare the
+   publisher's current product page with release notes where applicable.
+2. Confirm the actual architecture or documented built-in or browser
+   workflow. Generic macOS support is insufficient for a native claim.
+   Document the shared task and at least one limitation. Cite a second
+   source when the architecture page omits a material workflow dependency.
+3. Use a fixed, public HTTPS link without tracking or user data. Prefer the
+   canonical publisher URL. Record the UTC review date only after checking
+   all cited pages for that record. Keep vendor release dates separate.
+4. If evidence disappears or conflicts, replace the source or downgrade
+   the claim. Without a defensible overlapping task, use Unverified or
+   remove the mapping. Never refresh dates solely to pass CI.
+5. Run `/bin/bash scripts/check_sources.sh` on macOS. The offline check
+   reads three-line literal migration_lead calls, validates labels, dates
+   and link syntax, and fails CI after day 90. It cannot verify availability
+   or meaning. Installed clients retain their bundled catalog until updated.
+
+## Migration research
 
 - Keep research opt-in and offline. Use fixed HTTPS sources with review
-  dates and exact bundle IDs. Never construct links from scanned data.
+  dates and exact bundle IDs except the documented CrossOver family.
+  Never construct links from scanned data or inspect Windows payloads.
 - Test renamed, missing, lookalike and untrusted IDs, native exclusions,
   i386, partial scans, empty roots, incompatible flags and default output.
 - Check all five categories, confidence and functional fit independently.
@@ -10,13 +34,13 @@
 - Compare the executive section with the summary-only view. Reconcile
   review counts with Intel mains. Check zero denominators, incomplete
   bundles, missing roots and option order. Preserve deep summary behavior.
-- Reconcile same-product, alternative and unverified counts with Intel
-  mains. Compare the underlying inventory and exit status with the installed
+- Require same-product + alternative + built-in + web + unverified to equal
+  Intel mains. Coverage excludes unverified entries and includes partial
+  and indirect leads. Count apps, not URLs. Unmatched IDs alone preserve
+  exit 0. Compare the underlying inventory and exit status with the installed
   release. Keep private results outside Git.
 - Before release, recheck publisher evidence and align the development
   version, archive, CI and formula. Retain the regression gates below.
-
-# 0.3.0 acceptance gates
 
 ## Private snapshots and comparisons
 
@@ -45,12 +69,12 @@
 
 ## Release scope
 
-- Private Snapshots & Comparison covers static inventory changes only.
+- Migration Research and snapshot comparisons use static evidence only.
   Per-app runtime observation is deferred. The translation flag describes
   the scanner process alone.
 - Align the CLI, tests, package name, CI archive path, release instructions
   and formula with the candidate version during release preparation.
-  Keep the following regression and distribution checks from 0.2.0.
+  Run the complete regression suite against source and packaged CLI.
 
 ## Local regression checks
 
