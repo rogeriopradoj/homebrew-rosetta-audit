@@ -4,6 +4,9 @@
   dates and exact bundle IDs. Never construct links from scanned data.
 - Test renamed, missing, lookalike and untrusted IDs, native exclusions,
   i386, partial scans, empty roots, incompatible flags and default output.
+- Check all five categories, confidence and functional fit independently.
+  Each dimension must sum to the Intel main count. Require explicit
+  launcher metadata for indirect hints. Never infer complete parity.
 - Reconcile same-product, alternative and unverified counts with Intel
   mains. Compare the underlying inventory and exit status with the installed
   release. Keep private results outside Git.

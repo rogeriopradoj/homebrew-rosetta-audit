@@ -456,6 +456,37 @@ for candidate in 'GitHub Desktop' 'calibre' 'Logi Options+'; do
 done
 [[ $out == *'Alternative: Prism Launcher ('* && $out == *'Alternative: yt-dlp ('* ]]
 [[ $(grep -Fc 'Source reviewed' <<< "$out") == $(grep -Fc '  Check: ' <<< "$out") ]]
+[[ $out == *'Confidence: high=10 medium=0 low=0 none=4'* ]]
+[[ $out == *'Functional fit: core=1 partial=9 unknown=4'* ]]
+mv "$tmp/Research" "$tmp/Initial"
+mkdir "$tmp/Research"
+research_bundle Arcade '\007' com.fightcade2
+research_bundle Globe '\007' com.Google.GoogleEarthPro
+research_bundle Reader '\007' 'HTML Mangareader'
+research_bundle Archive '\007' https://git.io/hakuneko
+research_bundle Tax '\007' com.apple.ScriptEditor.id.IRPF2022
+research_bundle Watch '\007' io.rave.desktop
+research_bundle Recovery '\007' com.reiboot.ReiBoot
+research_bundle Rename '\007' com.simplestfilerenamer.simplestfilerenamer
+research_bundle Maintenance '\007' com.logitech.LCC-Unstaller
+research_bundle Signing '\007' com.lacunasoftware.webpki
+research_bundle powershell '\007' com.codeweavers.CrossOverHelper.example
+research_bundle Console '\007' com.codeweavers.CrossOverHelper.synthetic
+helper="$tmp/Research/Console.app/Contents"
+plutil -insert CXOriginalMenuName -string powershell "$helper/Info.plist"
+check_scan 0 'unverified=1' --research --path "$tmp/Research/Console.app"
+mv "$helper/MacOS/Main" "$helper/MacOS/Menu Helper"
+plutil -replace CFBundleExecutable -string 'Menu Helper' "$helper/Info.plist"
+out=$("$cli" --research "${scope[@]}")
+[[ $out == *'same-product=0 alternatives=4 unverified=4 built-in=3 web=1'* ]]
+[[ $out == *'Confidence: high=1 medium=6 low=1 none=4'* ]]
+[[ $out == *'Functional fit: core=0 partial=8 unknown=4'* ]]
+[[ $(grep -Ec '^  Source reviewed [0-9]{4}-[0-9]{2}-[0-9]{2}: https://' <<< "$out") == 12 ]]
+[[ $(grep -Fc 'Alternative: PowerShell' <<< "$out") == 1 ]]
+[[ $out == *'Restore erases data.'* && $out == *'Web: Google Earth on web'* ]]
+[[ $out == *'Unverified: Web PKI integration'* && $out == *'Unverified: Legacy LCC maintenance tool'* ]]
+plutil -replace CXOriginalMenuName -string 'powershell-extra' "$helper/Info.plist"
+check_scan 0 'Confidence: none | Functional fit: unknown' --research --path "$tmp/Research/Console.app"
 check_scan 0 'unverified=1' --research --path "$tmp/Legacy.app"
 check_scan 1 'unknown=1' --research --path "$tmp/Incomplete.app"
 check_scan 0 'same-product=0 alternatives=0 unverified=0' --research --path "$tmp/Empty"

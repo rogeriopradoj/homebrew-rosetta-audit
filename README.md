@@ -38,12 +38,27 @@ and installation clues.
 
 - **Same-product** identifies a documented build for Apple silicon.
 - **Alternative** suggests a different tool for a related workflow.
-- **Unverified** means the ID was missing or had no reviewed entry.
-  This does not rule out a native build.
+- **Built-in** and **Web** identify macOS or browser workflows.
+- **Unverified** means no replacement is established. A dated link here
+  documents what still needs checking. Missing and unknown IDs also fall
+  into this category. A native build may exist.
 
-Each match uses an exact, case-sensitive bundle ID. Names alone cannot
-trigger a suggestion. IDs can be spoofed and do not verify publishers.
-The date is when the linked architecture evidence was reviewed, independent
+Confidence describes evidence for the suggested route. **High** uses an
+explicit Apple silicon or Universal build from the publisher. **Medium**
+uses a documented built-in or browser feature, or a listing with Mac
+limitations. **Low** relies on an indirect launcher hint. **None** means
+no supported recommendation. These are qualitative labels.
+
+Functional fit is independent. **Core** covers the same product's primary
+workflow, **partial** covers a narrower task and **unknown** leaves the
+workflow unresolved. No rating guarantees full parity. For example, a
+Universal replacement can have high confidence and partial functional fit.
+
+Matches use exact, case-sensitive bundle IDs except for the CrossOver helper
+family. A PowerShell hint additionally requires the Menu Helper executable
+and an exact original menu value. No bottle contents are inspected.
+Names alone cannot trigger a suggestion. IDs can be spoofed.
+The date is when the linked evidence was reviewed, independent
 of publication and scan dates. Recheck current downloads, system requirements,
 plugins, hardware and data compatibility before switching. Several apps may
 share a suggestion. Counts refer to apps. Unresolved mains are separate

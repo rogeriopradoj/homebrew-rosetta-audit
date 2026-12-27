@@ -584,57 +584,127 @@ group_row() {
 # Fixed publisher links only. Bundle metadata selects a record, never a URL.
 # Review dates refer to the cited evidence, independent of the scan clock.
 migration_lead() {
-    local category=$1 reviewed=$2 candidate=$3 note=$4 url=$5
+    local category=$1 confidence=$2 fit=$3 reviewed=$4 candidate=$5 note=$6 url=$7
     case $category in
         Same-product) ((same_product++)) ;;
         Alternative) ((alternatives++)) ;;
+        Built-in) ((builtin_count++)) ;;
+        Web) ((web_count++)) ;;
+        Unverified) ((unmatched++)) ;;
     esac
-    printf '  %s: %s\n  Check: %s\n  Source reviewed %s: %s\n' "$category" "$candidate" "$note" "$reviewed" "$url"
+    printf '  %s: %s\n' "$category" "$candidate"
+    migration_rating "$confidence" "$fit"
+    printf '  Check: %s\n  Source reviewed %s: %s\n' "$note" "$reviewed" "$url"
+}
+
+migration_rating() {
+    case $1 in
+        high) ((lead_high++)) ;;
+        medium) ((lead_medium++)) ;;
+        low) ((lead_low++)) ;;
+        none) ((lead_none++)) ;;
+    esac
+    case $2 in
+        core) ((fit_core++)) ;;
+        partial) ((fit_partial++)) ;;
+        unknown) ((fit_unknown++)) ;;
+    esac
+    printf '  Confidence: %s | Functional fit: %s\n' "$1" "$2"
 }
 
 research_app() {
-    local id
+    local id menu
     id=$(plutil -extract CFBundleIdentifier raw -expect string "$plist" 2>/dev/null) || id=''
     case "$id" in
+        com.fightcade2)
+            migration_lead Alternative high partial 2026-12-27 'RetroArch (Universal)' \
+                'Emulation only. Fightcade matchmaking, rankings and rollback are not established.' \
+                https://docs.libretro.com/guides/install-macos/ ;;
+        com.Google.GoogleEarthPro)
+            migration_lead Web medium partial 2026-12-27 'Google Earth on web' \
+                'Use a supported browser. Check Pro tools and local project handling separately.' \
+                https://maps.google.com/intl/en/earth/ ;;
+        'HTML Mangareader'|https://git.io/hakuneko)
+            migration_lead Alternative medium partial 2026-12-27 'Manga Viewer (Apple Silicon Mac)' \
+                'Local CBZ/CBR reading only. No HTML, download or connector parity established.' \
+                https://apps.apple.com/us/app/manga-viewer-cbz-cbr-reader/id1309007086 ;;
+        com.apple.ScriptEditor.id.IRPF2022)
+            migration_lead Unverified none unknown 2026-12-27 'Tax-year launcher' \
+                'Check the exact filing year with Receita Federal. Launcher ID alone cannot verify compatibility.' \
+                https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/download/pgd/dirpf ;;
+        io.rave.desktop)
+            migration_lead Built-in medium partial 2026-12-27 'FaceTime SharePlay' \
+                'Shared viewing requires supported services and access for each participant.' \
+                https://support.apple.com/guide/facetime/use-shareplay-to-watch-and-listen-together-fctm725416ba/36/mac/27 ;;
+        com.reiboot.ReiBoot)
+            migration_lead Built-in medium partial 2026-12-27 'Finder (iPhone recovery)' \
+                'Limited to Apple recovery workflows. Restore erases data.' \
+                https://support.apple.com/en-us/118106 ;;
+        com.simplestfilerenamer.simplestfilerenamer)
+            migration_lead Built-in medium partial 2026-12-27 'Finder (batch rename)' \
+                'Replace text, add text or format names. Verify any custom rules separately.' \
+                https://support.apple.com/en-ca/guide/mac-help/-mchlp1144/mac ;;
+        com.logitech.LCC-Unstaller)
+            migration_lead Unverified none unknown 2026-12-27 'Legacy LCC maintenance tool' \
+                'Options+ is not a verified uninstaller. Check vendor guidance for your model.' \
+                https://support.logi.com/hc/en-150/articles/360023384013-Uninstalling-my-M305-software-LCC ;;
+        com.lacunasoftware.webpki)
+            migration_lead Unverified none unknown 2026-12-27 'Web PKI integration' \
+                'Confirm ARM support for the native component, browser and token driver with the provider.' \
+                https://docs.lacunasoftware.com/articles/web-pki/changelog ;;
+        com.codeweavers.CrossOverHelper.?*)
+            menu=$(plutil -extract CXOriginalMenuName raw -expect string "$plist" 2>/dev/null) || menu=''
+            if [[ $name == 'Menu Helper' && $menu == powershell ]]; then
+                migration_lead Alternative low partial 2026-12-27 'PowerShell 7 (macOS Arm64)' \
+                    'Launcher hint only. Check scripts, Windows-only modules and dependencies.' \
+                    https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-macos
+            else
+                migration_lead Unverified none unknown 2026-12-27 'CrossOver launcher' \
+                    'Review the Windows program in its bottle separately. The launcher cannot establish a replacement.' \
+                    https://support.codeweavers.com/en_US/crossover-mac-user-guide
+            fi ;;
         com.microsoft.VSCode)
-            migration_lead Same-product 2026-12-27 'Visual Studio Code (Apple Silicon or Universal)' \
+            migration_lead Same-product high core 2026-12-27 'Visual Studio Code (Apple Silicon or Universal)' \
                 'Stable support since 1.54. Check native extensions separately.' \
                 https://code.visualstudio.com/updates/v1_54 ;;
         com.jetpackduba.gitnuro|com.github.Murmele.Gittyup)
-            migration_lead Alternative 2026-12-27 'GitHub Desktop (Apple Silicon)' \
+            migration_lead Alternative high partial 2026-12-27 'GitHub Desktop (Apple Silicon)' \
                 'Compare Git hosting, authentication and advanced operations.' \
                 https://desktop.github.com/download/ ;;
         org.openemu.OpenEmu)
-            migration_lead Alternative 2026-12-27 'RetroArch (Universal)' \
+            migration_lead Alternative high partial 2026-12-27 'RetroArch (Universal)' \
                 'Verify core availability and save compatibility before migrating.' \
                 https://docs.libretro.com/guides/install-macos/ ;;
         com.mojang.minecraftlauncher)
-            migration_lead Alternative 2026-12-27 'Prism Launcher (Universal)' \
+            migration_lead Alternative high partial 2026-12-27 'Prism Launcher (Universal)' \
                 'Check macOS requirements, Java edition, account and mod support.' \
                 https://prismlauncher.org/download/macos/ ;;
         de.clipgrab.ClipGrab)
-            migration_lead Alternative 2026-12-27 'yt-dlp (Universal macOS CLI)' \
+            migration_lead Alternative high partial 2026-12-27 'yt-dlp (Universal macOS CLI)' \
                 'Command-line workflow. Verify format and conversion dependencies.' \
                 https://github.com/yt-dlp/yt-dlp/blob/master/README.md#release-files ;;
         com.amazon.SendToKindle|com.amazon.UsbFileManager)
-            migration_lead Alternative 2026-12-27 'calibre (Apple Silicon since 6.0)' \
+            migration_lead Alternative high partial 2026-12-27 'calibre (Apple Silicon since 6.0)' \
                 'Local ebook management only. Verify device, USB and DRM support separately.' \
                 https://calibre-ebook.com/new-in/fifteen ;;
         'com.Logitech.Control Center.LCC Connection Utility'|com.logitech.unifying.assistant)
-            migration_lead Alternative 2026-12-27 'Logi Options+ (Apple Silicon since 0.90)' \
+            migration_lead Alternative high partial 2026-12-27 'Logi Options+ (Apple Silicon since 0.90)' \
                 'Verify device and receiver support. Pairing utilities can differ.' \
                 https://support.logi.com/hc/en-gb/articles/4423004483095-Does-Options-have-native-support-for-Apple-silicon-M1-computers ;;
         *)
             ((unmatched++))
             if [[ -z $id ]]; then echo '  Unverified: missing or unreadable bundle ID.'
-            else echo '  Unverified: no reviewed catalog entry for this bundle ID.'; fi ;;
+            else echo '  Unverified: no reviewed catalog entry for this bundle ID.'; fi
+            migration_rating none unknown ;;
     esac
 }
 
 scan() {
     local same_product=0 alternatives=0 unmatched=0
+    local builtin_count=0 web_count=0 lead_high=0 lead_medium=0 lead_low=0 lead_none=0
+    local fit_core=0 fit_partial=0 fit_unknown=0
     if ((research)); then
-        echo 'Migration research (offline) | Exact bundle IDs. Verify current builds and feature parity with the publisher.'
+        echo 'Migration research (offline) | Verify current builds and feature parity with the publisher.'
     fi
     local with_hits=0 standalone=0 standalone_hits=0 discovery_error=0
     local high=0 medium=0 low=0
@@ -714,7 +784,9 @@ scan() {
         printf 'Installation clues: %d | Origin unverified: %d\n' "$((x86+legacy-unresolved))" "$unresolved"
     fi
     if ((research)); then
-        printf 'Migration leads: same-product=%d alternatives=%d unverified=%d\n' "$same_product" "$alternatives" "$unmatched"
+        printf 'Migration leads: same-product=%d alternatives=%d unverified=%d built-in=%d web=%d\n' "$same_product" "$alternatives" "$unmatched" "$builtin_count" "$web_count"
+        printf 'Confidence: high=%d medium=%d low=%d none=%d\n' "$lead_high" "$lead_medium" "$lead_low" "$lead_none"
+        printf 'Functional fit: core=%d partial=%d unknown=%d\n' "$fit_core" "$fit_partial" "$fit_unknown"
     fi
     if ((!summary)); then echo "Total=$total arm64=$native universal=$universal intel=$x86 i386=$legacy script=$scripts unknown=$unknown"; fi
     if ((deep && !summary)); then
