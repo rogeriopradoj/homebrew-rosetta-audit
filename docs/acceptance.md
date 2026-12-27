@@ -14,11 +14,15 @@
   unavailable counts. Empty denominators must not imply full coverage.
 - Verify on a Mac without starting Intel code. Record whether a positive
   flag was actually observed. Synthetic positives alone test parsing.
-- Correlation uses a single process sample and exact static paths. Cover
+- Correlation uses one static scan after sampling and exact paths. Cover
   universal main translation, repeated Intel helpers under an ARM main,
   unknown paths, same names outside scope, conflicting evidence and no
   translation. Distinguish process counts from distinct apps. Never infer
   main translation from helpers or inactivity from an empty match.
+- Verify N readings and N−1 pauses. Separate sightings from distinct
+  PID/start-time pairs. Cover PID reuse, concurrent helpers, missing
+  readings, malformed identities and invalid bounds. Keep identifiers,
+  timestamps and per-app rows out of the executive summary.
 
 ## Report compatibility
 

@@ -15,7 +15,9 @@
   Group translated processes by enclosing app, distinguish main and
   helper evidence and report path, attribution and role coverage.
   Correlate translated main and helper paths with a deep app inventory
-  using `--running --correlate`. Review live positives when available before
+  using `--running --correlate`. Support bounded repeated samples,
+  instance deduplication and executive summaries without saving history.
+  Review live positives when available before
   extending any export contract.
 - 1.0.0 — Review coverage, support and maintenance needs.
 

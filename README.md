@@ -31,7 +31,7 @@ bin/rosetta-audit --running --grouped
 bin/rosetta-audit --running --include-names
 ```
 
-On Apple silicon this reads one macOS `ps` listing for the current real
+On Apple silicon this reads one macOS `ps` listing by default for the current real
 user. It counts visible processes with the hexadecimal `P_TRANSLATED`
 flag (0x00020000). The default requests flags alone. `--grouped` also
 requests executable paths, without arguments. Groups use the full outer
@@ -55,19 +55,46 @@ those attributed to apps. An empty denominator means not applicable.
 Helpers count separately. A translated helper does not establish that
 the app main is translated. Zero means no flag was observed in this
 sample. Other users, hidden or short-lived processes and past activity
-may be missed. No process is launched for inspection or monitored over
-time. Exit 0 includes positive observations. Exit 1 indicates unavailable
+may be missed. No target is launched or attached to. Exit 0 includes
+positive observations. Exit 1 indicates unavailable
 or incomplete evidence. This standalone terminal mode rejects scan,
 snapshot and export options with exit 2, except for the correlation scope below.
 
-### Correlate one observation with the app inventory
+### Repeat observations and summarize translation
+
+```sh
+bin/rosetta-audit --running --samples 6 --interval 10 --summary
+bin/rosetta-audit --running --samples 3 --grouped
+bin/rosetta-audit --running --samples 3 --interval 5 --correlate --summary
+```
+
+`--samples` accepts 1 to 3600 readings. For two or more, `--interval`
+sets the pause in whole seconds (1 to 3600, default 1). The first
+reading starts immediately. Six readings have five pauses, plus collection
+time. The command ends after the requested window. No history is saved.
+
+Repeated readings request PID and process start time in addition to flags.
+Neither identifier appears in the report. A translated instance counts
+once per PID and start time, using its first translated observation for
+attribution. Start times have one-second precision. Changes within the
+same instance or very fast PID reuse can therefore be missed.
+
+The window reports usable samples, samples with translation, the peak in
+one reading, total translated sightings and distinct instances. Path
+coverage uses all readable rows, including repeats. App and role counts
+use distinct translated instances. `--summary` enables path inspection
+and hides individual groups. It cannot be combined with `--include-names`.
+Failed readings leave gaps and return exit 1. If all fail there is no
+translation estimate. A zero count only describes the samples collected.
+
+### Correlate observations with the app inventory
 
 ```sh
 bin/rosetta-audit --running --correlate
 bin/rosetta-audit --running --correlate --include-names --path /Applications/Example.app
 ```
 
-This terminal-only mode takes one current-user sample **before** a deep
+This terminal-only mode finishes sampling **before** one deep
 inspection of apps in the usual Applications folders. Repeat `--path` to
 replace those roots. Standalone Library locations are excluded. No RA1
 snapshot is needed. The join runs in a pipe and does not save an inventory.

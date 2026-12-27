@@ -47,14 +47,28 @@ chmod +x "$exe"
 ln -s "$tmp" "$tmp/loop"
 [[ $($cli --version) == 'rosetta-audit 0.6.0-dev' ]]
 $cli --help | grep -q Usage
-# Replace only the two process probes in a disposable CLI copy.
+# Replace the process probes and clock delay in a disposable CLI copy.
 # shellcheck disable=SC2016
 sed -e 's|/usr/sbin/sysctl -n hw.optional.arm64|echo "$TEST_ARM"|' \
     -e 's|/bin/ps -ww -U "$UID" -o "$fields"|mock_processes "$fields"|' \
+    -e 's|/bin/sleep "$interval"|mock_delay "$interval"|' \
     "$cli" > "$tmp/process-cli"
 grep -Fq 'mock_processes ' "$tmp/process-cli"
+mock_delay() {
+    printf '%s\n' "$1" >> "$tmp/delays"
+}
 mock_processes() {
+    : "${sample:?missing sample index}" "${samples:?missing sample count}"
     [[ $1 == "$TEST_FIELDS" ]] || return 2
+    if [[ $sample == "${failed_sample:-0}" ]]; then return 1; fi
+    if ((samples>1)); then
+        case $sample in
+            1) printf '%s\n' "$window_first" ;;
+            2) printf '%s\n' "$window_second" ;;
+            3) printf '%s\n' "$window_last" ;;
+        esac
+        return 0
+    fi
     printf '%s\n' "$TEST_ROWS"
     return "$TEST_STATUS"
 }
@@ -157,6 +171,51 @@ running_case 1 --running --correlate --path "$tmp/missing"
 running_case 2 --correlate
 running_case 2 --running --path "$tmp"
 running_case 2 --running --correlate --snapshot "$tmp/forbidden"
+TEST_FIELDS=flags=,pid=,lstart=,comm=
+started='Sun Dec  6 09:32:01 2026'
+main_path="$tmp/Intel.app/Contents/MacOS/Main"
+helper_path="$tmp/ARM test ü.app/Contents/MacOS/Helper"
+window_first="20000 40941 $started $main_path
+20000 40942 $started $helper_path"
+window_second="$window_first
+20000 40943 $started $helper_path"
+# A new start time distinguishes PID reuse from another sighting.
+window_last="20000 40941 Sun Dec  6 09:32:07 2026 $main_path
+4004 40942 $started $helper_path"
+running_case 0 --running --samples 3 --interval 7 --summary
+[[ $(cat "$tmp/delays") == $'7\n7' ]]
+[[ $output == *'Usable samples: 3/3 | With translation: 3 | Peak translated: 3'* ]]
+[[ $output == *'Translated sightings: 6 | Distinct instances: 4 | Repeat sightings: 2'* ]]
+[[ $output == *'Translated in apps: 4/4 | Main: 2 | Helper: 2'* ]]
+[[ $output != *40941* && $output != *'09:32'* && $output != *'App #'* && $output != *'.app'* ]]
+running_case 0 --running --correlate --summary --samples 3 --path "$tmp"
+[[ $output == *'Matched processes: 2 main, 2 helper'* && $output != *'App #'* ]]
+[[ $output == *'Apps with translated main: 1 (Intel-only: 1) | With translated helpers: 1'* ]]
+failed_sample=2
+running_case 1 --running --samples 3 --grouped
+[[ $output == *'Usable samples: 2/3'* && $output == *'Distinct instances: 3'* && $output == *'Partial window'* ]]
+failed_sample=0
+TEST_FIELDS=flags=,pid=,lstart=
+window_first="20000 40941 $started"
+window_second="$window_first"
+running_case 0 --running --samples 2
+[[ $output == *'Distinct instances: 1 | Repeat sightings: 1'* && $output != *40941* ]]
+window_second='20000 bad identity'
+running_case 1 --running --samples 2
+[[ $output == *'Unreadable rows: 1'* && $output == *'Usable samples: 1/2'* ]]
+window_first=''
+running_case 1 --running --samples 2
+[[ $output == *'No usable process observations'* && $output != *'Translated: 0'* ]]
+for value in 0 -1 01 1.5 3601 123456789012345678901; do
+    running_case 2 --running --samples "$value"
+    running_case 2 --running --samples 2 --interval "$value"
+done
+running_case 2 --running --interval 2
+running_case 2 --running --samples 2 --samples 2
+running_case 2 --running --samples 2 --interval 2 --interval 1
+running_case 2 --running --summary --include-names
+running_case 2 --quick --samples 2
+TEST_FIELDS=flags=,comm=
 running_case 2 --running --grouped --grouped
 running_case 2 --running --deep
 running_case 2 --running --json "$tmp/forbidden"

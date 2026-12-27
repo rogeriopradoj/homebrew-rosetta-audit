@@ -8,9 +8,11 @@ usage() {
        rosetta-audit [--deep | --quick] [--path DIR]... [--snapshot FILE] [--compare OLD]
        rosetta-audit --compare OLD [NEW] [--json FILE] [--markdown FILE] [--include-names]
        rosetta-audit [scan options] [--json FILE] [--markdown FILE] [--include-names]
-       rosetta-audit --running [--grouped] [--include-names]
-       rosetta-audit --running --correlate [--path DIR]... [--include-names]
+       rosetta-audit --running [--grouped] [--include-names | --summary] [--samples N] [--interval SEC]
+       rosetta-audit --running --correlate [--path DIR]... [--include-names | --summary] [--samples N] [--interval SEC]
        rosetta-audit --help | --version
+--running defaults to one sample. Use --samples 2-3600 with a 1-3600 second interval (default 1).
+--running --summary shows aggregate app and role coverage without names.
 --running reads current user flags. Add --grouped for app and role coverage.
 --correlate joins one process sample to a deep app scan by exact path.
 --running --include-names implies grouping and displays basenames.
@@ -34,7 +36,8 @@ invalid() { usage >&2; exit 2; }
 running_rows() {
     local row flags path owner exe role plist main
     local pattern='^[[:space:]]*([^[:space:]]+)[[:space:]]*(.*)$'
-    local seen=0 bad=0 paths=0 apps=0
+    local seen=0 bad=0 paths=0 apps=0 key=-
+    local identity='^([0-9]+)[[:space:]]+([A-Za-z]+ [A-Za-z]+ +[0-9]+ [0-9]+:[0-9]+:[0-9]+ [0-9]+)[[:space:]]*(.*)$'
     while IFS= read -r row; do
         if ! [[ $row =~ $pattern ]]; then bad=$((bad+1)); continue; fi
         flags=${BASH_REMATCH[1]}
@@ -42,6 +45,11 @@ running_rows() {
         flags=${flags#0[xX]}
         if [[ -z $flags || $flags == *[![:xdigit:]]* || ${#flags} -gt 8 ]]; then
             bad=$((bad+1)); continue
+        fi
+        if ((samples>1)); then
+            if ! [[ $path =~ $identity ]]; then bad=$((bad+1)); continue; fi
+            key=${BASH_REMATCH[1]}:${BASH_REMATCH[2]}
+            path=${BASH_REMATCH[3]}
         fi
         seen=$((seen+1))
         owner=-
@@ -71,30 +79,75 @@ running_rows() {
             fi
         fi
         if ((correlate)); then
-            printf 'R\t%q\t%q\t%s\n' "$owner" "$path" "$role"
+            printf 'R\t%q\t%q\t%s\t%s\n' "$owner" "$path" "$role" "$key"
             continue
         fi
-        printf 'P\t%s\t%s\t%s\n' "$owner" "$role" "$exe"
+        printf 'P\t%s\t%s\t%s\t%s\n' "$owner" "$role" "$exe" "$key"
     done
     printf 'S\t%d\t%d\t%d\t%d\n' "$seen" "$bad" "$paths" "$apps"
 }
+sample_processes() {
+    local sample rows
+    for ((sample=1; sample<=samples; sample++)); do
+        if ((sample>1)); then /bin/sleep "$interval" || return 1; fi
+        if rows=$(/bin/ps -ww -U "$UID" -o "$fields" 2>/dev/null); then
+            printf '%s\n' "$rows" | running_rows || return 1
+        else
+            printf 'S\t0\t0\t0\t0\n'
+        fi
+    done
+}
+
+# Reduce each sample as it arrives. Keep only translated identities and
+# the first observation of each instance, never the complete process history.
+observation_window() {
+    sample_processes | /usr/bin/awk -F '\t' -v requested="$samples" '
+    $1=="S" {
+        if ($2) valid++
+        seen+=$2; bad+=$3; paths+=$4; apps+=$5
+        if (current) positive++
+        if (current>peak) peak=current
+        current=0
+        next
+    }
+    {
+        current++; sightings++
+        if (requested>1 && found[$5]++) next
+        unique++
+        printf "%s\t%s\t%s\t%s\n",$1,$2,$3,$4
+    }
+    END {
+        printf "S\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n",seen,bad,paths,apps,valid,positive,sightings,unique,peak
+    }'
+}
 running_report() {
-    local fields=flags= rows
+    local fields=flags= rows seen bad paths apps valid positive sightings unique peak tag
+    set -o pipefail
     if [[ $(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null) != 1 ]]; then
         echo 'Cannot observe translation without confirmed Apple silicon hardware.' >&2
         return 1
     fi
-    if ((grouped)); then fields=flags=,comm=; fi
-    if ! rows=$(/bin/ps -ww -U "$UID" -o "$fields" 2>/dev/null); then
-        echo 'Process list unavailable.' >&2
+    if ((samples>1)); then fields+=,pid=,lstart=; fi
+    if ((grouped)); then fields+=,comm=; fi
+    rows=$(observation_window) || { echo 'Observation interrupted.' >&2; return 1; }
+    IFS=$'\t' read -r tag seen bad paths apps valid positive sightings unique peak <<< "${rows##*$'\n'}"
+    if [[ $tag != S ]] || ((!valid)); then
+        echo 'Process list unavailable. No usable process observations.' >&2
         return 1
+    fi
+    if ((executive || samples>1)); then
+        echo 'Runtime executive summary'
+        printf 'Usable samples: %d/%d | With translation: %d | Peak translated: %d\n' "$valid" "$samples" "$positive" "$peak"
+        printf 'Translated sightings: %d | Distinct instances: %d | Repeat sightings: %d\n' "$sightings" "$unique" "$((sightings-unique))"
+        if ((samples>1)); then printf 'Pause between readings: %ds | Gaps between readings can hide activity.\n' "$interval"; fi
+        if ((valid<samples)); then echo 'Partial window: some process lists were unavailable.'; fi
     fi
     if ((correlate)); then
         correlate_report
         return
     fi
-    running_rows <<< "$rows" | /usr/bin/awk -F '\t' -v names="$named" -v groups="$grouped" '
-    $1=="S" { seen=$2; bad=$3; paths=$4; apps=$5; next }
+    printf '%s\n' "$rows" | /usr/bin/awk -F '\t' -v names="$named" -v groups="$grouped" -v brief="$executive" -v samples="$samples" '
+    $1=="S" { seen=$2; bad=$3; paths=$4; apps=$5; failed=($6<samples); next }
     $1=="P" {
         translated++
         if (!groups) next
@@ -116,39 +169,39 @@ running_report() {
     }
     END {
         if (!seen) { print "No usable process observations."; exit 1 }
-        printf "Current user processes: %d | Translated: %d | Unreadable rows: %d\n", seen, translated, bad
+        printf "%s: %d | Translated: %d | Unreadable rows: %d\n", (samples>1 ? "Process rows" : "Current user processes"), seen, translated, bad
         if (groups) {
             printf "Visible paths: %d/%d absolute | Inside app bundles: %d\n", paths,seen,apps
             if (translated) {
                 printf "Translated in apps: %d/%d | Main: %d | Helper: %d | Unknown role: %d | Outside: %d | Unavailable: %d\n", attributed,translated,role["main"],role["helper"],role["unknown"],role["outside"],role["unavailable"]
                 printf "App groups: %d | Known roles within apps: %s\n", n,(attributed ? (attributed-role["unknown"]) "/" attributed : "not applicable")
             } else print "Translated app and role coverage: not applicable"
-            for (i=1; i<=n; i++) {
+            for (i=1; !brief && i<=n; i++) {
                 printf "App #%d%s | Processes: %d | Main: %d | Helper: %d | Unknown: %d\n", i,(names ? " " label[i] : ""),size[i],counts[i,"main"],counts[i,"helper"],counts[i,"unknown"]
                 printf "%s",details[i]
             }
             if (size[0]) printf "No app attribution: %d\n%s",size[0],details[0]
         }
-        print "Point-in-time observation only. Helpers count separately. No usage history."
-        if (bad || role["unknown"] || role["unavailable"]) exit 1
+        print "Sampled observations only. Helpers count separately. No history saved."
+        if (failed || bad || role["unknown"] || role["unavailable"]) exit 1
     }'
 }
 # The static scan emits private join keys to a pipe only. Shell-quoted
 # paths are opaque keys, never parsed or executed.
 correlate_report() {
     {
-        running_rows <<< "$rows"
+        printf '%s\n' "$rows"
         local status=0
         discover 2>/dev/null | scan 5>&1 >/dev/null 2>/dev/null || status=$?
         printf 'E\t%d\n' "$status"
-    } | /usr/bin/awk -F '\t' -v names="$named" '
+    } | /usr/bin/awk -F '\t' -v names="$named" -v brief="$executive" -v samples="$samples" '
     $1=="R" {
         translated++
         if ($2=="-") { if ($4=="outside") outside++; else unavailable++; next }
         owner[++r]=$2; path[r]=$3
         next
     }
-    $1=="S" { seen=$2; bad=$3; visible=$4; next }
+    $1=="S" { seen=$2; bad=$3; visible=$4; failed=($6<samples); next }
     $1=="A" {
         if ($2 in arch) next
         apps[++n]=$2; arch[$2]=$3; main[$2]=$4
@@ -175,7 +228,7 @@ correlate_report() {
             else if (k=="universal") universal++
             else { conflicts[a]++; review++ }
         }
-        printf "Visible processes: %d | Absolute paths: %d | Unreadable rows: %d | Translated: %d\n",seen,visible,bad,translated
+        printf "Visible process rows: %d | Absolute paths: %d | Unreadable rows: %d | Translated: %d\n",seen,visible,bad,translated
         for (i=1; i<=n; i++) {
             a=apps[i]
             isIntel=(arch[a]=="intel" || arch[a]=="i386")
@@ -186,6 +239,7 @@ correlate_report() {
             if (helpers[a] && !mains[a] && !gaps[a]) helperOnly++
             if (!mains[a] && !helpers[a] && !gaps[a]) noMatch++
             if (!isIntel && !embedded[a] && !mains[a] && !helpers[a] && !gaps[a] && arch[a]!="unknown") continue
+            if (brief) continue
             label=a; sub(/^.*\//,"",label)
             printf "App #%d%s | Disk: %s | Intel components: %d | Translated main: %d | Helpers: %d | Unresolved: %d | Review: %d\n",i,(names ? " " label : ""),arch[a],embedded[a],mains[a],helpers[a],gaps[a],conflicts[a]
         }
@@ -193,11 +247,12 @@ correlate_report() {
         printf "Apps with translated main: %d (Intel-only: %d) | With translated helpers: %d | Helpers only: %d | No matched observation: %d\n",mainApps,observedIntel,helperApps,helperOnly,noMatch
         printf "Matched processes: %d main, %d helper | Disk Intel: %d | Universal: %d | Review: %d\n",mainCount,helperCount,intel,universal,review
         printf "Unresolved in app: %d | App outside inventory: %d | Outside bundles: %d | Unavailable paths: %d\n",missing,unmatched,outside,unavailable
-        print "One sample before disk inspection. No match does not prove inactivity. Helpers do not establish main translation."
-        if (partial || bad || missing || unavailable || review) { print "Partial coverage. Review inventory and process gaps."; exit 1 }
+        print "Sampling precedes disk inspection. No match does not prove inactivity. Helpers do not establish main translation."
+        if (partial || failed || bad || missing || unavailable || review) { print "Partial coverage. Review inventory and process gaps."; exit 1 }
     }'
 }
 running=0
+samples=0 interval=0 executive=0
 correlate=0
 case ${1-} in --version|--help|-h) (($# == 1)) || invalid ;; esac
 OPT=${1-}
@@ -222,6 +277,18 @@ while (($#)); do
         --help|-h) [[ $OPT == "$1" ]] || invalid; usage; exit ;;
         --version) [[ $OPT == "$1" ]] || invalid; echo "rosetta-audit $release"; exit ;;
         --running) ((running)) && invalid; running=1 ;;
+        --samples|--interval)
+            (($#>=2)) || invalid
+            [[ $2 =~ ^[1-9][0-9]{0,3}$ ]] || invalid
+            (( $2 <= 3600 )) || invalid
+            if [[ $1 == --samples ]]; then
+                ((samples)) && invalid
+                samples=$2
+            else
+                ((interval)) && invalid
+                interval=$2
+            fi
+            shift ;;
         --correlate) ((correlate)) && invalid; correlate=1 ;;
         --include-names) ((named)) && invalid; named=1 ;;
         --json|--markdown)
@@ -269,8 +336,12 @@ while (($#)); do
     shift
 done
 if ((running)); then
-    ((deep || quick || summary || research || intel || tracking || exporting)) && invalid
-    ((named || correlate)) && grouped=1
+    ((deep || quick || (summary && named) || research || intel || tracking || exporting)) && invalid
+    ((interval && samples<2)) && invalid
+    ((samples)) || samples=1
+    ((interval)) || interval=1
+    executive=$summary
+    ((named || correlate || executive)) && grouped=1
     if ((!correlate)); then
         ((${#roots[@]})) && invalid
         running_report
@@ -278,7 +349,7 @@ if ((running)); then
     fi
     deep=1 summary=1
 else
-    ((correlate)) && invalid
+    ((correlate || samples || interval)) && invalid
     ((grouped)) && deep=1
     (( named && (!exporting || summary) )) && invalid
 fi
