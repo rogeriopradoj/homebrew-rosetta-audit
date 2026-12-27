@@ -54,6 +54,15 @@ an uninstall. Exit 0 includes successful comparisons with differences.
 Exit 1 preserves partial coverage, including in saved snapshots. Exit 2
 indicates invalid input, incompatible scope or a snapshot failure.
 
+The comparison starts with totals, then groups changes by application or
+standalone owner. Each deep group shows the Intel count before and after,
+including unchanged Intel files. Relative paths use `+` for added, `-` for
+missing and `~` for reclassified files. The markers `[+Intel]` and `[-Intel]`
+track entries into and exits from the Intel-only count (x86_64 or i386).
+For example, a helper changing from Intel to Universal leaves the count
+even though its path remains present. Opposite changes can yield a zero net
+difference. Main executables are reported separately.
+
 ### Deep scan (requires 0.2.0 or later)
 
 ```sh

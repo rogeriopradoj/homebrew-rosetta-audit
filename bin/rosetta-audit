@@ -87,9 +87,42 @@ snapshot_app() {
 compare_files() {
     awk -F '\t' '
     function fail(msg) { print "Snapshot error: " msg > "/dev/stderr"; bad=1; exit 2 }
+    function isIntel(value) { return value=="intel" || value=="i386" }
+    function detail(owner,line) {
+        if (!(owner in rows)) groups[++groupCount]=owner
+        lines[owner,++rows[owner]]=line
+    }
     function change(label,key,old,new) {
-        print label, key, old, "->", new
+        detail(key,label ": " old " -> " new)
         changes++
+    }
+    function component(owner,path,old,new,    delta,marker) {
+        delta=isIntel(new)-isIntel(old)
+        marker=""
+        if (delta>0) { increases++; marker=" [+Intel]" }
+        if (delta<0) { decreases++; marker=" [-Intel]" }
+        if (old=="") {
+            gained++
+            detail(owner,"+ " path " (" new ")" marker)
+        } else if (new=="") {
+            lost++
+            detail(owner,"- " path " (" old ")" marker)
+        } else {
+            changes++
+            detail(owner,"~ " path ": " old " -> " new marker)
+        }
+    }
+    function report(owner,    old,title,start,finish,r) {
+        old=(owner in previous ? previous[owner] : owner)
+        title="Standalone"
+        if ((2,owner) in arch) title=((1,old) in arch ? "App" : "Added app")
+        else if ((1,old) in arch) title="Missing app"
+        printf "\n%s: %s\n",title,owner
+        if (mode[1]=="deep") {
+            start=counts[1,old]; finish=counts[2,owner]
+            printf "  Intel components: %d -> %d (net %+d)\n",start,finish,finish-start
+        }
+        for (r=1;r<=rows[owner];r++) print "  " lines[owner,r]
     }
     FNR==1 { n++; if ($1!="RA1" || NF!=3 || $2 !~ /^(quick|deep)$/) fail("invalid header")
              mode[n]=$2; next }
@@ -105,7 +138,7 @@ compare_files() {
         k=$2 FS $3
         if ((n,k) in kind) fail("duplicate component or overlapping roots")
         files[n,++cc[n]]=k; kind[n,k]=$4
-        if ($4=="intel" || $4=="i386") intelCount[n]++
+        if (isIntel($4)) { intelCount[n]++; counts[n,$2]++ }
         next
     }
     $1=="END" && NF==4 && $2~/^[01]$/ && $3==ac[n]+0 && $4==cc[n]+0 { ended[n]=1; partial+=$2; next }
@@ -118,29 +151,33 @@ compare_files() {
         for (i=1;i<=ac[1];i++) {
             a=apps[1,i]; b=a; id=ids[1,a]
             if (!((2,a) in arch) && seen[1,id]==1 && seen[2,id]==1 && !((1,byid[2,id]) in arch)) {
-                b=byid[2,id]; moved[a]=b; print "Moved app",a,"->",b; moves++
+                b=byid[2,id]; moved[a]=b; previous[b]=a; detail(b,"Moved from: " a); moves++
             }
-            if (!((2,b) in arch)) { print "Missing app",a; missing++; continue }
+            if (!((2,b) in arch)) { detail(a,"Architecture: " arch[1,a]); missing++; continue }
             used[b]=1
             if (arch[1,a]!=arch[2,b]) change("Architecture",b,arch[1,a],arch[2,b])
             if ("v" ver[1,a]!="v" ver[2,b]) change("Version",b,ver[1,a],ver[2,b])
             if (ids[1,a]!=ids[2,b]) change("Bundle ID",b,ids[1,a],ids[2,b])
         }
         for (i=1;i<=ac[2];i++) {
-            a=apps[2,i]; if (!(a in used)) { print "Added app",a; added++ }
+            a=apps[2,i]; if (!(a in used)) { detail(a,"Architecture: " arch[2,a]); added++ }
         }
         for (i=1;i<=cc[1];i++) {
-            k=files[1,i]; split(k,p,FS); j=k
-            if (p[1] in moved) j=moved[p[1]] FS p[2]
-            if (!((2,j) in kind)) { print "Missing component",k,kind[1,k]; lost++; continue }
+            k=files[1,i]; split(k,p,FS)
+            owner=(p[1] in moved ? moved[p[1]] : p[1])
+            j=owner FS p[2]
+            if (!((2,j) in kind)) { component(owner,p[2],kind[1,k],""); continue }
             matched[j]=1
-            if (kind[1,k]!=kind[2,j]) change("Component",j,kind[1,k],kind[2,j])
+            if (kind[1,k]!=kind[2,j]) component(owner,p[2],kind[1,k],kind[2,j])
         }
         for (i=1;i<=cc[2];i++) {
-            k=files[2,i]; if (!(k in matched)) { print "Added component",k,kind[2,k]; gained++ }
+            k=files[2,i]; if (!(k in matched)) { split(k,p,FS); component(p[1],p[2],"",kind[2,k]) }
         }
         printf "Apps added=%d missing=%d moved=%d | Components added=%d missing=%d | Changed fields=%d\n",added,missing,moves,gained,lost,changes
         if (mode[1]=="deep") printf "Intel components: %d -> %d (net %+d)\n",intelCount[1],intelCount[2],intelCount[2]-intelCount[1]
+        if (increases || decreases) printf "Entered Intel count: %d | Left Intel count: %d\n",increases,decreases
+        if (!groupCount) print "No changes detected."
+        for (i=1;i<=groupCount;i++) report(groups[i])
         if (partial) exit 1
     }' "$1" "$2"
 }

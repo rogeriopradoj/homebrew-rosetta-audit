@@ -354,6 +354,9 @@ out=$("$cli" --compare "$before" "$after")
 echo "$out"
 [[ $out == *'Components added=1 missing=1 | Changed fields=2'* ]]
 [[ $out == *'Intel components: 1 -> 0 (net -1)'* ]]
+[[ $out == *'Moved from: '*Editor.app*'Version: 1.0 -> 2.0'*'- Contents/MacOS/Helper (intel) [-Intel]'* ]]
+[[ $(grep -c '^App:' <<< "$out") == 1 ]]
+check_scan 0 'No changes detected.' --compare "$before" "$before"
 check_scan 2 'scope or mode mismatch' --quick --path "$tmp/Samples" --compare "$after"
 check_scan 2 'scope or mode mismatch' --path "$tmp/Empty" --compare "$after"
 sed '$d' "$before" > "$tmp/truncated"
@@ -367,4 +370,38 @@ check_scan 0 'snapshot saved' --quick --path "$tmp/Samples" --snapshot "$tmp/qui
 mv "$tmp/Samples/New Name.app" "$tmp/Moved.app"
 mv "$tmp/Intel.app" "$tmp/Samples/"
 check_scan 0 'Apps added=1 missing=1 moved=0 | Components added=0 missing=0' --quick --path "$tmp/Samples" --compare "$tmp/quick"
+[[ $out != *'Intel components:'* ]]
+
+# Two opposite transitions cancel globally. Keep each owner visible.
+for stage in old new; do
+    first=intel second=arm64
+    if [[ $stage == new ]]; then first=universal; second=i386; fi
+    {
+        printf 'RA1\tdeep\t2026-01-01T00:00:00Z\nR\t/Examples\n'
+        printf 'A\t/Examples/A.app\tarm64\torg.example.a\t1\n'
+        printf 'A\t/Examples/B.app\tarm64\torg.example.b\t1\n'
+        printf 'C\t/Examples/A.app\tHelper\t%s\n' "$first"
+        printf 'C\t/Examples/B.app\tHelper\t%s\n' "$second"
+        printf 'C\t/Examples/A.app\tStable\tintel\n'
+        printf 'C\t/Examples/Audio.driver\tPlugin\t%s\n' "$stage" | sed 's/old$/arm64/;s/new$/universal/'
+        printf 'END\t0\t2\t4\n'
+    } > "$tmp/$stage.ra1"
+done
+out=$("$cli" --compare "$tmp/old.ra1" "$tmp/new.ra1")
+expected='Apps added=0 missing=0 moved=0 | Components added=0 missing=0 | Changed fields=3
+Intel components: 2 -> 2 (net +0)
+Entered Intel count: 1 | Left Intel count: 1
+
+App: /Examples/A.app
+  Intel components: 2 -> 1 (net -1)
+  ~ Helper: intel -> universal [-Intel]
+
+App: /Examples/B.app
+  Intel components: 0 -> 1 (net +1)
+  ~ Helper: arm64 -> i386 [+Intel]
+
+Standalone: /Examples/Audio.driver
+  Intel components: 0 -> 0 (net +0)
+  ~ Plugin: arm64 -> universal'
+diff -u <(echo "$expected") <(echo "$out")
 echo PASS
