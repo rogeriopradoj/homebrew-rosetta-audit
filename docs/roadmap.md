@@ -14,7 +14,8 @@
   executable and enclosing app names. Keep static findings separate.
   Group translated processes by enclosing app, distinguish main and
   helper evidence and report path, attribution and role coverage.
-  Next, review live positive observations when available before
+  Correlate translated main and helper paths with a deep app inventory
+  using `--running --correlate`. Review live positives when available before
   extending any export contract.
 - 1.0.0 — Review coverage, support and maintenance needs.
 

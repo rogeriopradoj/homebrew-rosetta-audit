@@ -9,8 +9,10 @@ usage() {
        rosetta-audit --compare OLD [NEW] [--json FILE] [--markdown FILE] [--include-names]
        rosetta-audit [scan options] [--json FILE] [--markdown FILE] [--include-names]
        rosetta-audit --running [--grouped] [--include-names]
+       rosetta-audit --running --correlate [--path DIR]... [--include-names]
        rosetta-audit --help | --version
 --running reads current user flags. Add --grouped for app and role coverage.
+--correlate joins one process sample to a deep app scan by exact path.
 --running --include-names implies grouping and displays basenames.
 Use - for one output on stdout. Exports omit names and links by default.
 --include-names adds basenames and research references. Use new private files.
@@ -58,7 +60,7 @@ running_rows() {
         fi
         # macOS ps flags are hex. sys/proc.h P_TRANSLATED = 0x00020000.
         (( (16#$flags & 0x20000) != 0 )) || continue
-        if [[ $owner != - ]]; then
+        if ((!correlate)) && [[ $owner != - ]]; then
             plist=$owner/Contents/Info.plist
             if [[ $path != "$owner/Contents/MacOS/$exe" ]]; then
                 role=helper
@@ -67,6 +69,10 @@ running_rows() {
                 [[ -n $main && $main != */* && $main != . && $main != .. && $main != *[[:cntrl:]]* ]]; then
                 if [[ $main == "$exe" ]]; then role=main; else role=helper; fi
             fi
+        fi
+        if ((correlate)); then
+            printf 'R\t%q\t%q\t%s\n' "$owner" "$path" "$role"
+            continue
         fi
         printf 'P\t%s\t%s\t%s\n' "$owner" "$role" "$exe"
     done
@@ -82,6 +88,10 @@ running_report() {
     if ! rows=$(/bin/ps -ww -U "$UID" -o "$fields" 2>/dev/null); then
         echo 'Process list unavailable.' >&2
         return 1
+    fi
+    if ((correlate)); then
+        correlate_report
+        return
     fi
     running_rows <<< "$rows" | /usr/bin/awk -F '\t' -v names="$named" -v groups="$grouped" '
     $1=="S" { seen=$2; bad=$3; paths=$4; apps=$5; next }
@@ -123,24 +133,72 @@ running_report() {
         if (bad || role["unknown"] || role["unavailable"]) exit 1
     }'
 }
+# The static scan emits private join keys to a pipe only. Shell-quoted
+# paths are opaque keys, never parsed or executed.
+correlate_report() {
+    {
+        running_rows <<< "$rows"
+        local status=0
+        discover 2>/dev/null | scan 5>&1 >/dev/null 2>/dev/null || status=$?
+        printf 'E\t%d\n' "$status"
+    } | /usr/bin/awk -F '\t' -v names="$named" '
+    $1=="R" {
+        translated++
+        if ($2=="-") { if ($4=="outside") outside++; else unavailable++; next }
+        owner[++r]=$2; path[r]=$3
+        next
+    }
+    $1=="S" { seen=$2; bad=$3; visible=$4; next }
+    $1=="A" {
+        if ($2 in arch) next
+        apps[++n]=$2; arch[$2]=$3; main[$2]=$4
+        if ($3=="unknown") unknown++
+        next
+    }
+    $1=="C" {
+        if ($2 in component) next
+        component[$2]=$3
+        if ($3=="intel" || $3=="i386") embedded[$4]++
+        next
+    }
+    $1=="E" { complete=1; partial=$2 }
+    END {
+        if (!complete || !seen) { print "Correlation unavailable."; exit 1 }
+        for (i=1; i<=r; i++) {
+            a=owner[i]; p=path[i]
+            if (!(a in arch)) { unmatched++; continue }
+            if (p==main[a]) { mains[a]++; k=arch[a]; mainCount++ }
+            else if (main[a]!="-" && (p in component)) {
+                helpers[a]++; k=component[p]; helperCount++
+            } else { gaps[a]++; missing++; continue }
+            if (k=="intel") intel++
+            else if (k=="universal") universal++
+            else { conflicts[a]++; review++ }
+        }
+        printf "Visible processes: %d | Absolute paths: %d | Unreadable rows: %d | Translated: %d\n",seen,visible,bad,translated
+        for (i=1; i<=n; i++) {
+            a=apps[i]
+            isIntel=(arch[a]=="intel" || arch[a]=="i386")
+            if (isIntel) intelApps++
+            if (embedded[a]) withComponents++
+            if (mains[a]) { mainApps++; if (isIntel) observedIntel++ }
+            if (helpers[a]) helperApps++
+            if (helpers[a] && !mains[a] && !gaps[a]) helperOnly++
+            if (!mains[a] && !helpers[a] && !gaps[a]) noMatch++
+            if (!isIntel && !embedded[a] && !mains[a] && !helpers[a] && !gaps[a] && arch[a]!="unknown") continue
+            label=a; sub(/^.*\//,"",label)
+            printf "App #%d%s | Disk: %s | Intel components: %d | Translated main: %d | Helpers: %d | Unresolved: %d | Review: %d\n",i,(names ? " " label : ""),arch[a],embedded[a],mains[a],helpers[a],gaps[a],conflicts[a]
+        }
+        printf "Inventory: %d apps | Intel mains: %d | With Intel components: %d | Unknown mains: %d\n",n,intelApps,withComponents,unknown
+        printf "Apps with translated main: %d (Intel-only: %d) | With translated helpers: %d | Helpers only: %d | No matched observation: %d\n",mainApps,observedIntel,helperApps,helperOnly,noMatch
+        printf "Matched processes: %d main, %d helper | Disk Intel: %d | Universal: %d | Review: %d\n",mainCount,helperCount,intel,universal,review
+        printf "Unresolved in app: %d | App outside inventory: %d | Outside bundles: %d | Unavailable paths: %d\n",missing,unmatched,outside,unavailable
+        print "One sample before disk inspection. No match does not prove inactivity. Helpers do not establish main translation."
+        if (partial || bad || missing || unavailable || review) { print "Partial coverage. Review inventory and process gaps."; exit 1 }
+    }'
+}
 running=0
-for option in "$@"; do
-    if [[ $option == --running ]]; then running=1; break; fi
-done
-if ((running)); then
-    named=0 grouped=0 running=0
-    for option in "$@"; do
-        case $option in
-            --running) ((running)) && invalid; running=1 ;;
-            --grouped) ((grouped)) && invalid; grouped=1 ;;
-            --include-names) ((named)) && invalid; named=1 ;;
-            *) invalid ;;
-        esac
-    done
-    ((named)) && grouped=1
-    running_report
-    exit $?
-fi
+correlate=0
 case ${1-} in --version|--help|-h) (($# == 1)) || invalid ;; esac
 OPT=${1-}
 intel=0
@@ -163,7 +221,9 @@ while (($#)); do
     case $1 in
         --help|-h) [[ $OPT == "$1" ]] || invalid; usage; exit ;;
         --version) [[ $OPT == "$1" ]] || invalid; echo "rosetta-audit $release"; exit ;;
-        --include-names) named=1 ;;
+        --running) ((running)) && invalid; running=1 ;;
+        --correlate) ((correlate)) && invalid; correlate=1 ;;
+        --include-names) ((named)) && invalid; named=1 ;;
         --json|--markdown)
             (($# >= 2)) || invalid
             [[ -n $2 && $2 != -?* ]] || invalid
@@ -181,7 +241,7 @@ while (($#)); do
         --research) research=1; intel=1 ;;
         --quick) quick=1 ;;
         --deep) deep=1 ;;
-        --grouped) deep=1; grouped=1 ;;
+        --grouped) ((grouped)) && invalid; grouped=1 ;;
         --summary) summary=1 ;;
         --intel-only) intel=1 ;;
         --intel-details) intel=1; details=1 ;;
@@ -208,13 +268,26 @@ while (($#)); do
     esac
     shift
 done
-(( named && (!exporting || summary) )) && invalid
+if ((running)); then
+    ((deep || quick || summary || research || intel || tracking || exporting)) && invalid
+    ((named || correlate)) && grouped=1
+    if ((!correlate)); then
+        ((${#roots[@]})) && invalid
+        running_report
+        exit $?
+    fi
+    deep=1 summary=1
+else
+    ((correlate)) && invalid
+    ((grouped)) && deep=1
+    (( named && (!exporting || summary) )) && invalid
+fi
 (( exporting && details )) && invalid
 if ((exporting && tracking)) && { [[ -n $snapshot ]] || ((intel || grouped || summary)); }; then invalid; fi
 if ((exporting)) && [[ $json_out == "$md_out" ]]; then invalid; fi
 if ((summary && !research)); then deep=1; fi
 (( research && (deep || tracking) )) && invalid
-(( (quick && deep) || (summary && (grouped || details)) )) && invalid
+(( !running && ( (quick && deep) || (summary && (grouped || details)) ) )) && invalid
 [[ $OSTYPE == darwin* ]] || { echo 'Requires macOS' >&2; exit 2; }
 if ((details)) && [[ -n ${ROSETTA_AUDIT_CASKROOM-} ]]; then
     [[ $ROSETTA_AUDIT_CASKROOM == /* && ${ROSETTA_AUDIT_CASKROOM##*/} == Caskroom ]] ||
@@ -408,16 +481,16 @@ brew=$(type -P brew || echo 'not found on PATH')
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 arm=$(sysctl -n hw.optional.arm64 2>/dev/null || echo unknown)
 translated=$(sysctl -n sysctl.proc_translated 2>/dev/null || echo unknown)
-if ((!exporting)); then
+if ((!exporting && !correlate)); then
     printf 'Hardware ARM64=%s  Process=%s  Translated=%s  Homebrew=%q\n' "$arm" "$(uname -m)" "$translated" "$brew"
 fi
-if ((!exporting)) && [[ $arm == 0 ]]; then
+if ((!exporting && !correlate)) && [[ $arm == 0 ]]; then
     echo 'Intel Mac: Rosetta migration applies to Apple silicon.'
 fi
 if ((${#roots[@]} == 0)); then
     roots=(/Applications)
     if [[ -n ${HOME-} && -d $HOME/Applications ]]; then roots+=("$HOME/Applications"); fi
-    if ((deep)); then
+    if ((deep && !correlate)); then
         for dir in /Library/{Audio/Plug-Ins,Extensions,DriverExtensions,PrivilegedHelperTools} "/Library/Internet Plug-Ins" "${HOME:-/nonexistent}/Library/Audio/Plug-Ins"; do
             if [[ -d $dir ]]; then roots+=("$dir"); fi
         done
@@ -699,6 +772,7 @@ components() {
         else
             classify "$item"
         fi
+        if ((correlate)); then printf 'C\t%q\t%s\t%q\n' "$item" "$kind" "$owner" >&5; fi
         if ((tracking)); then
             local signature=$kind
             if [[ $kind == unknown ]]; then
@@ -961,6 +1035,9 @@ scan() {
         ((total++))
         if ((total % 100 == 0)); then echo "Scanning bundle $total..." >&2; fi
         inspect "$app"
+        if ((correlate)); then
+            printf 'A\t%q\t%s\t%q\n' "$app" "$kind" "${binary:--}" >&5
+        fi
         prior_hits=$hits; prior_high=$high; prior_medium=$medium; prior_low=$low
         lead_fields=()
         if ((tracking)); then snapshot_app; fi
@@ -1310,6 +1387,7 @@ export_scan() {
 }
 
 set -o pipefail
+if ((correlate)); then running_report; exit $?; fi
 if ((exporting)); then export_scan; fi
 if ((deep)); then
     echo 'Intel components indicate presence only. Use and compatibility are unverified.'

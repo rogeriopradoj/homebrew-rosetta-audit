@@ -58,7 +58,37 @@ sample. Other users, hidden or short-lived processes and past activity
 may be missed. No process is launched for inspection or monitored over
 time. Exit 0 includes positive observations. Exit 1 indicates unavailable
 or incomplete evidence. This standalone terminal mode rejects scan,
-snapshot and export options with exit 2.
+snapshot and export options with exit 2, except for the correlation scope below.
+
+### Correlate one observation with the app inventory
+
+```sh
+bin/rosetta-audit --running --correlate
+bin/rosetta-audit --running --correlate --include-names --path /Applications/Example.app
+```
+
+This terminal-only mode takes one current-user sample **before** a deep
+inspection of apps in the usual Applications folders. Repeat `--path` to
+replace those roots. Standalone Library locations are excluded. No RA1
+snapshot is needed. The join runs in a pipe and does not save an inventory.
+
+The outer bundle path and the executable path must match exactly. A
+main matches the executable resolved by the static scanner. A helper
+must match a separate deep-scan candidate inside that app. Same-name
+bundles at other paths do not match. Counts of processes include repeated
+instances. An app can contribute to both main and helper totals.
+
+The report shows apps with Intel mains or Intel components, observed
+translation or unresolved evidence. Totals include other apps. A helper
+can run translated while the app main is ARM. A universal binary can run
+its Intel slice. Review marks translated processes whose matched file is
+neither Intel x86_64 nor universal. Files can change after sampling.
+
+Paths outside the selected inventory and processes outside bundles are
+counted separately. Missing paths, unresolved matches within an app,
+review flags and static scan gaps produce exit 1. A missing match can
+also reflect path aliases, a process that already exited, or a file
+excluded by deep scan rules. It cannot establish inactivity or safe removal.
 
 ### JSON and Markdown exports (0.5.0 or later)
 

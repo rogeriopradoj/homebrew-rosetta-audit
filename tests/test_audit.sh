@@ -128,6 +128,35 @@ running_case 1 --running --grouped
 [[ $output == *'Unknown role: 1 | Outside: 0 | Unavailable: 2'* ]]
 [[ $output == *'Known roles within apps: 0/1'* ]]
 rm -r "$tmp/runtime"
+TEST_ROWS="20000 $tmp/Intel.app/Contents/MacOS/Main
+20000 $tmp/Both.app/Contents/MacOS/Main
+20000 $tmp/ARM test ü.app/Contents/MacOS/Helper
+20000 $tmp/ARM test ü.app/Contents/MacOS/Helper
+4004 $tmp/ARM test ü.app/Contents/MacOS/Main
+20000 /elsewhere/Intel.app/Contents/MacOS/Main
+20000 /private/tool"
+running_case 0 --running --correlate --path "$tmp"
+[[ $output == *'Inventory: 6 apps | Intel mains: 2 | With Intel components: 1'* ]]
+[[ $output == *'Apps with translated main: 2 (Intel-only: 1) | With translated helpers: 1 | Helpers only: 1 | No matched observation: 3'* ]]
+[[ $output == *'Matched processes: 2 main, 2 helper | Disk Intel: 3 | Universal: 1 | Review: 0'* ]]
+[[ $output == *'App outside inventory: 1 | Outside bundles: 1'* ]]
+[[ $output == *'Disk: arm64 | Intel components: 1 | Translated main: 0 | Helpers: 2'* ]]
+[[ $output != *'.app'* && $output != *"$tmp"* && ! -e $tmp/ran ]]
+running_case 0 --correlate --running --include-names --path "$tmp/Intel.app" --path "$tmp/Intel.app"
+[[ $output == *'Intel.app | Disk: intel'* && $output == *'Inventory: 1 apps'* && $output != *"$tmp"* ]]
+TEST_ROWS="20000 $tmp/ARM test ü.app/Contents/MacOS/Main
+20000 $tmp/Intel.app/Contents/MacOS/Missing
+20000 -"
+running_case 1 --running --correlate --path "$tmp"
+[[ $output == *'Review: 1'* && $output == *'Unresolved in app: 1'* && $output == *'Unavailable paths: 1'* ]]
+TEST_ROWS=4004
+running_case 0 --running --correlate --path "$tmp"
+[[ $output == *'No matched observation: 6'* && $output == *'Translated: 0'* ]]
+running_case 1 --running --correlate --path "$tmp/missing"
+[[ $output == *'Partial coverage'* && $output != *"$tmp"* ]]
+running_case 2 --correlate
+running_case 2 --running --path "$tmp"
+running_case 2 --running --correlate --snapshot "$tmp/forbidden"
 running_case 2 --running --grouped --grouped
 running_case 2 --running --deep
 running_case 2 --running --json "$tmp/forbidden"
