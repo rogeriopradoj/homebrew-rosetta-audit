@@ -17,8 +17,9 @@
   Correlate translated main and helper paths with a deep app inventory
   using `--running --correlate`. Support bounded repeated samples,
   instance deduplication and executive summaries without saving history.
-  Review live positives when available before
-  extending any export contract.
+  Export the same window as JSON and Markdown under a separate runtime
+  schema v2. Preserve v1 for existing reports. Review live positives
+  when available without launching targets for testing.
 - 1.0.0 — Review coverage, support and maintenance needs.
 
 ## Release checklist

@@ -4,6 +4,7 @@
 *.txt
 *.json
 !docs/report.schema.json
+!docs/runtime.schema.json
 !docs/examples/synthetic-*.json
 CONTEXTO*
 private/

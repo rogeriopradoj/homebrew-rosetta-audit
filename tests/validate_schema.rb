@@ -6,11 +6,34 @@ docs = ENV.fetch("REPORT_DOCS", File.expand_path("../docs", __dir__))
 schema = JSON.parse(File.read("#{docs}/report.schema.json"))
 abort "Invalid JSON Schema" unless JSONSchemer.valid_schema?(schema)
 validator = JSONSchemer.schema(schema)
+runtime_schema = JSON.parse(File.read("#{docs}/runtime.schema.json"))
+abort "Invalid runtime schema" unless JSONSchemer.valid_schema?(runtime_schema)
+runtime = JSONSchemer.schema(runtime_schema)
 examples = %w[quick deep research compare].map { |mode| "#{docs}/examples/synthetic-#{mode}.json" }
 def totals_match?(report)
   s = report.fetch("summary")
   rows = report.fetch("items")
   return false unless rows.map { |r| r["id"] } == (1..rows.size).to_a
+  if report["schema_version"] == 2
+    return false unless s["sightings"] == s["distinct_instances"] + s["repeat_sightings"]
+    return false unless s["positive_samples"] <= s["usable_samples"] && s["usable_samples"] <= s["samples"]
+    return false if s["usable_samples"] < s["samples"] && !report["partial"]
+    return true if report["view"] == "flags"
+    return false unless s["bundle_rows"] <= s["absolute_paths"] && s["absolute_paths"] <= s["process_rows"]
+    roles = %w[main helper outside unavailable]
+    if report["mode"] == "running"
+      roles << "unknown_role"
+    else
+      roles += %w[unresolved outside_inventory]
+      return false unless s["main"] + s["helper"] == s.values_at("disk_intel", "disk_universal", "review").sum
+    end
+    return false unless s["distinct_instances"] == s.values_at(*roles).sum
+    return true if report["view"] == "summary"
+    return false if s["app_groups"] && rows.size != s["app_groups"]
+    return %w[main helper unresolved].all? do |key|
+      rows.sum { |r| r[key] } == s.fetch(key) { s["unknown_role"] }
+    end
+  end
   if report["mode"] == "compare"
     return false unless rows.size == s["changed_owners"]
     return true if report["view"] == "quick"
@@ -39,19 +62,40 @@ def totals_match?(report)
   end
 end
 
+runtime_reports = []
 (examples + ARGV).each do |path|
   report = JSON.parse(File.read(path))
-  error = validator.validate(report).first
+  v2 = report["schema_version"] == 2
+  error = (v2 ? runtime : validator).validate(report).first
   abort "Schema violation in #{File.basename(path)} at #{error['data_pointer']}" if error
   abort "Inconsistent totals in #{File.basename(path)}" unless totals_match?(report)
-  next unless examples.include?(path)
+  if v2
+    runtime_reports << report
+    abort "v1 accepted runtime" if validator.valid?(report)
+  end
+  next unless v2 || examples.include?(path)
   abort "Example version differs from CLI" unless report["version"] == ENV.fetch("REPORT_VERSION", report["version"])
   md = File.read(path.sub(/\.json$/, ".md"))
-  abort "Example modes differ" unless path.end_with?("synthetic-#{report['mode']}.json")
+  abort "Example modes differ" unless v2 || path.end_with?("synthetic-#{report['mode']}.json")
   abort "Example metadata differs" unless md.include?(report["generated_at"]) && md.include?(report["version"])
   abort "Missing Markdown summary" unless md.include?("## Summary")
+  abort "Partial marker mismatch" if v2 && md.include?("Partial coverage") != report["partial"]
   counts = md.scan(/^\| [^|]+ \| (-?\d+) \|$/).flatten.map(&:to_i)
   abort "Markdown totals differ" unless counts.sort == report["summary"].values.sort
+end
+
+unless runtime_reports.empty?
+  named = runtime_reports.find { |r| r["include_names"] }
+  abort "Missing runtime fixtures" unless named && runtime_reports.size >= 6
+  item = named["items"].fetch(0)
+  [
+    named.merge("schema_version" => 1), named.merge("include_names" => false),
+    named.merge("view" => "summary"), named.merge("mode" => "running"),
+    named.merge("items" => [item.merge("pid" => 42)]),
+    named.merge("items" => [item.merge("name" => "/private/Test.app")]),
+    named.merge("summary" => named["summary"].merge("samples" => 0))
+  ].each { |bad| abort "Invalid runtime record accepted" if runtime.valid?(bad) }
+  puts "Runtime schema PASS (#{runtime_reports.size} reports, 7 negative cases)"
 end
 
 report = JSON.parse(File.read(examples.last))

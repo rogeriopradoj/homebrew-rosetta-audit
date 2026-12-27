@@ -12,6 +12,7 @@ usage() {
        rosetta-audit --running --correlate [--path DIR]... [--include-names | --summary] [--samples N] [--interval SEC]
        rosetta-audit --help | --version
 --running defaults to one sample. Use --samples 2-3600 with a 1-3600 second interval (default 1).
+Runtime modes accept --json and --markdown. Runtime JSON uses schema v2.
 --running --summary shows aggregate app and role coverage without names.
 --running reads current user flags. Add --grouped for app and role coverage.
 --correlate joins one process sample to a deep app scan by exact path.
@@ -135,7 +136,12 @@ running_report() {
         echo 'Process list unavailable. No usable process observations.' >&2
         return 1
     fi
-    if ((executive || samples>1)); then
+    if ((exporting)); then
+        printf 'M\tsamples\t%d\nM\tinterval_seconds\t%d\nM\tusable_samples\t%d\nM\tpositive_samples\t%d\n' "$samples" "$((samples>1 ? interval : 0))" "$valid" "$positive"
+        printf 'M\tpeak_translated\t%d\nM\tsightings\t%d\nM\tdistinct_instances\t%d\nM\trepeat_sightings\t%d\n' "$peak" "$sightings" "$unique" "$((sightings-unique))"
+        printf 'M\tprocess_rows\t%d\nM\tunreadable_rows\t%d\n' "$seen" "$bad"
+        if ((grouped)); then printf 'M\tabsolute_paths\t%d\nM\tbundle_rows\t%d\n' "$paths" "$apps"; fi
+    elif ((executive || samples>1)); then
         echo 'Runtime executive summary'
         printf 'Usable samples: %d/%d | With translation: %d | Peak translated: %d\n' "$valid" "$samples" "$positive" "$peak"
         printf 'Translated sightings: %d | Distinct instances: %d | Repeat sightings: %d\n' "$sightings" "$unique" "$((sightings-unique))"
@@ -146,7 +152,8 @@ running_report() {
         correlate_report
         return
     fi
-    printf '%s\n' "$rows" | /usr/bin/awk -F '\t' -v names="$named" -v groups="$grouped" -v brief="$executive" -v samples="$samples" '
+    printf '%s\n' "$rows" | /usr/bin/awk -F '\t' -v names="$named" -v groups="$grouped" -v brief="$executive" -v samples="$samples" -v emit="$exporting" '
+    function metric(k,v) { printf "M\t%s\t%d\n",k,v }
     $1=="S" { seen=$2; bad=$3; paths=$4; apps=$5; failed=($6<samples); next }
     $1=="P" {
         translated++
@@ -169,6 +176,16 @@ running_report() {
     }
     END {
         if (!seen) { print "No usable process observations."; exit 1 }
+        if (emit) {
+            if (groups) {
+                metric("app_groups",n)
+                metric("main",role["main"]); metric("helper",role["helper"])
+                metric("unknown_role",role["unknown"]); metric("outside",role["outside"]); metric("unavailable",role["unavailable"])
+                for (i=1; !brief && i<=n; i++)
+                    printf "T\t%s\t%d\t%d\t%d\n",(names ? label[i] : "-"),counts[i,"main"],counts[i,"helper"],counts[i,"unknown"]
+            }
+            exit (failed || bad || role["unknown"] || role["unavailable"])
+        }
         printf "%s: %d | Translated: %d | Unreadable rows: %d\n", (samples>1 ? "Process rows" : "Current user processes"), seen, translated, bad
         if (groups) {
             printf "Visible paths: %d/%d absolute | Inside app bundles: %d\n", paths,seen,apps
@@ -192,9 +209,10 @@ correlate_report() {
     {
         printf '%s\n' "$rows"
         local status=0
-        discover 2>/dev/null | scan 5>&1 >/dev/null 2>/dev/null || status=$?
+        discover 2>/dev/null | exporting=0 scan 5>&1 >/dev/null 2>/dev/null || status=$?
         printf 'E\t%d\n' "$status"
-    } | /usr/bin/awk -F '\t' -v names="$named" -v brief="$executive" -v samples="$samples" '
+    } | /usr/bin/awk -F '\t' -v names="$named" -v brief="$executive" -v samples="$samples" -v emit="$exporting" '
+    function metric(k,v) { printf "M\t%s\t%d\n",k,v }
     $1=="R" {
         translated++
         if ($2=="-") { if ($4=="outside") outside++; else unavailable++; next }
@@ -204,7 +222,7 @@ correlate_report() {
     $1=="S" { seen=$2; bad=$3; visible=$4; failed=($6<samples); next }
     $1=="A" {
         if ($2 in arch) next
-        apps[++n]=$2; arch[$2]=$3; main[$2]=$4
+        apps[++n]=$2; arch[$2]=$3; main[$2]=$4; basename[$2]=$5
         if ($3=="unknown") unknown++
         next
     }
@@ -228,7 +246,7 @@ correlate_report() {
             else if (k=="universal") universal++
             else { conflicts[a]++; review++ }
         }
-        printf "Visible process rows: %d | Absolute paths: %d | Unreadable rows: %d | Translated: %d\n",seen,visible,bad,translated
+        if (!emit) printf "Visible process rows: %d | Absolute paths: %d | Unreadable rows: %d | Translated: %d\n",seen,visible,bad,translated
         for (i=1; i<=n; i++) {
             a=apps[i]
             isIntel=(arch[a]=="intel" || arch[a]=="i386")
@@ -240,8 +258,22 @@ correlate_report() {
             if (!mains[a] && !helpers[a] && !gaps[a]) noMatch++
             if (!isIntel && !embedded[a] && !mains[a] && !helpers[a] && !gaps[a] && arch[a]!="unknown") continue
             if (brief) continue
-            label=a; sub(/^.*\//,"",label)
+            if (emit) {
+                printf "T\t%s\t%d\t%d\t%d\t%s\t%d\t%d\n",basename[a],mains[a],helpers[a],gaps[a],arch[a],embedded[a],conflicts[a]
+                continue
+            }
+            label=basename[a]
             printf "App #%d%s | Disk: %s | Intel components: %d | Translated main: %d | Helpers: %d | Unresolved: %d | Review: %d\n",i,(names ? " " label : ""),arch[a],embedded[a],mains[a],helpers[a],gaps[a],conflicts[a]
+        }
+        if (emit) {
+            metric("applications",n); metric("intel_mains",intelApps); metric("apps_with_intel_components",withComponents)
+            metric("unknown_mains",unknown); metric("inventory_partial",partial)
+            metric("main_apps",mainApps); metric("intel_main_apps",observedIntel); metric("helper_apps",helperApps)
+            metric("helpers_only",helperOnly); metric("no_match",noMatch)
+            metric("main",mainCount); metric("helper",helperCount); metric("disk_intel",intel); metric("disk_universal",universal)
+            metric("review",review); metric("unresolved",missing); metric("outside_inventory",unmatched)
+            metric("outside",outside); metric("unavailable",unavailable)
+            exit (partial || failed || bad || missing || unavailable || review)
         }
         printf "Inventory: %d apps | Intel mains: %d | With Intel components: %d | Unknown mains: %d\n",n,intelApps,withComponents,unknown
         printf "Apps with translated main: %d (Intel-only: %d) | With translated helpers: %d | Helpers only: %d | No matched observation: %d\n",mainApps,observedIntel,helperApps,helperOnly,noMatch
@@ -336,7 +368,7 @@ while (($#)); do
     shift
 done
 if ((running)); then
-    ((deep || quick || (summary && named) || research || intel || tracking || exporting)) && invalid
+    ((deep || quick || (summary && named) || research || intel || tracking)) && invalid
     ((interval && samples<2)) && invalid
     ((samples)) || samples=1
     ((interval)) || interval=1
@@ -344,10 +376,10 @@ if ((running)); then
     ((named || correlate || executive)) && grouped=1
     if ((!correlate)); then
         ((${#roots[@]})) && invalid
-        running_report
-        exit $?
+        if ((!exporting)); then running_report; exit $?; fi
+    else
+        deep=1 summary=1
     fi
-    deep=1 summary=1
 else
     ((correlate || samples || interval)) && invalid
     ((grouped)) && deep=1
@@ -1107,7 +1139,9 @@ scan() {
         if ((total % 100 == 0)); then echo "Scanning bundle $total..." >&2; fi
         inspect "$app"
         if ((correlate)); then
-            printf 'A\t%q\t%s\t%q\n' "$app" "$kind" "${binary:--}" >&5
+            local app_label=-
+            if ((named)); then app_label=$(display_text "${app##*/}"); fi
+            printf 'A\t%q\t%s\t%q\t%s\n' "$app" "$kind" "${binary:--}" "$app_label" >&5
         fi
         prior_hits=$hits; prior_high=$high; prior_medium=$medium; prior_low=$low
         lead_fields=()
@@ -1263,7 +1297,9 @@ render_export() {
         return toupper(substr(k,1,1)) substr(k,2)
     }
     function overview() {
-        if (mode=="compare") {
+        if (runtime) {
+            printf "**Usable samples: %d/%d** · **Distinct translated instances: %d**",tot["usable_samples"],tot["samples"],tot["distinct_instances"]
+        } else if (mode=="compare") {
             printf "**Changed owners: %d**",tot["changed_owners"]
             if (scope=="deep") printf " · **Intel components: %d → %d (%+d)**",tot["intel_before"],tot["intel_after"],tot["intel_delta"]
         } else {
@@ -1278,7 +1314,8 @@ render_export() {
         }
         print "\n"
         if (partial) print "> **Partial coverage.** Some inputs were unresolved or skipped. Counts may be incomplete.\n"
-        if (mode=="research") print "Coverage includes indirect and partial matches. Check feature support before switching.\n"
+        if (runtime) print "Sampling can miss activity. A translated helper does not establish main translation.\n"
+        else if (mode=="research") print "Coverage includes indirect and partial matches. Check feature support before switching.\n"
         else if (mode=="compare") print "Missing items alone do not establish removal.\n"
         else print "Static findings do not establish runtime use or safe removal.\n"
     }
@@ -1290,11 +1327,29 @@ render_export() {
         labels["intel_components"]="Intel components"; labels["partial"]="Partial fit"
         labels["core"]="Core fit"; labels["none"]="No confidence rating"
         labels["discovery_error"]="Discovery error (0/1)"; labels["limit_reached"]="Limit reached (0/1)"
+        runtime=(mode=="running" || mode=="correlate")
+        sections["samples"]="Observation window"; sections["process_rows"]="Process coverage"
+        sections["app_groups"]="Translated instances"; sections["main"]="Process roles"
+        labels["interval_seconds"]="Pause (seconds)"; labels["inventory_partial"]="Partial inventory (0/1)"
         sections["applications"]="Applications"; sections["candidates"]="Deep scan"
         sections["leads"]="Migration routes"; sections["high"]="Confidence"
         sections["core"]="Functional fit"; sections["apps_added"]="Inventory changes"
         sections["intel_before"]="Intel components"; sections["unrecognized"]="Scan limits and errors"
         split("category confidence fit candidate check reviewed source workflow",keys," ")
+    }
+    $1=="T" && runtime && NF==(mode=="running"?5:8) {
+        n++
+        if (fmt=="json") {
+            line="{\"id\":" n (named ? field("name",$2) : "")
+            line=line ", \"main\":" $3 ", \"helper\":" $4 ", \"unresolved\":" $5
+            if (mode=="correlate") line=line field("architecture",$6) ", \"intel_components\":" $7 ", \"review\":" $8
+            rows[n]=line "}"
+        } else {
+            line="| " n " | " (named ? md($2) " | " : "") $3 " | " $4 " | " $5 " |"
+            if (mode=="correlate") line=line " " $6 " | " $7 " | " $8 " |"
+            rows[n]=line
+        }
+        next
     }
     $1=="V" && mode=="compare" { scope=$2; next }
     $1=="G" && NF==10 {
@@ -1358,7 +1413,7 @@ render_export() {
     END {
         if (bad || !ended || !m || partial!=status) exit 2
         if (fmt=="json") {
-            print "{\"schema_version\":1" field("version",version) field("generated_at",stamp) field("mode",mode) field("view",scope) ", \"partial\":" (partial ? "true":"false") ", \"include_names\":" (named ? "true":"false") ","
+            print "{\"schema_version\":" (runtime ? 2 : 1) field("version",version) field("generated_at",stamp) field("mode",mode) field("view",scope) ", \"partial\":" (partial ? "true":"false") ", \"include_names\":" (named ? "true":"false") ","
             printf "\"summary\":{"
             for (i=1;i<=m;i++) printf "%s%s:%s",(i==1?"":","),q(metrics[i]),values[i]
             print "},\n\"items\":["
@@ -1387,6 +1442,11 @@ render_export() {
                     print "\n" rows[i]
                     while (j<e && owner[j+1]==i) print event[++j]
                 }
+            } else if (runtime && n) {
+                print "\n## Applications\n"
+                print "| ID | " (named?"Name | ":"") "Main | Helpers | Unresolved |" (mode=="correlate"?" Disk | Intel files | Review |":"")
+                print "|---:|" (named?"---|":"") "---:|---:|---:|" (mode=="correlate"?"---|---:|---:|":"")
+                for (i=1;i<=n;i++) print rows[i]
             } else if (n) {
                 print "\n## Findings\n"
                 print "| ID | " (named?"Name | ":"") "Architecture |" (mode=="deep"?" Intel files | High | Medium | Low |":mode=="research"?" Category | Confidence | Fit |":"")
@@ -1424,7 +1484,15 @@ export_scan() {
     trap 'rm -f "$records" ${json_tmp:+"$json_tmp"} ${md_tmp:+"$md_tmp"} ${live:+"$live"}' EXIT
     trap 'exit 2' HUP INT TERM
     stamp=$(date -u +%FT%TZ) || exit 2
-    if ((tracking)); then
+    if ((running)); then
+        report_mode=running scope_view=flags
+        ((correlate)) && report_mode=correlate
+        ((grouped)) && scope_view=grouped
+        ((executive)) && scope_view=summary
+        running_report >"$records" || rc=$?
+        [[ -s $records ]] || exit "$rc"
+        printf 'END\t%d\n' "$rc" >>"$records" || exit 2
+    elif ((tracking)); then
         if [[ -z $second ]]; then
             live=$(mktemp "${TMPDIR:-/tmp}/.rosetta-audit.XXXXXXXX") || exit 2
             {
@@ -1458,8 +1526,8 @@ export_scan() {
 }
 
 set -o pipefail
-if ((correlate)); then running_report; exit $?; fi
 if ((exporting)); then export_scan; fi
+if ((correlate)); then running_report; exit $?; fi
 if ((deep)); then
     echo 'Intel components indicate presence only. Use and compatibility are unverified.'
 else

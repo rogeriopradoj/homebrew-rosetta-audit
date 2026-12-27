@@ -191,19 +191,61 @@ running_case 0 --running --samples 3 --interval 7 --summary
 running_case 0 --running --correlate --summary --samples 3 --path "$tmp"
 [[ $output == *'Matched processes: 2 main, 2 helper'* && $output != *'App #'* ]]
 [[ $output == *'Apps with translated main: 1 (Intel-only: 1) | With translated helpers: 1'* ]]
+window_export() {
+    local expected=$1 report=$2
+    shift 2
+    running_case "$expected" --running --samples 3 "$@" \
+        --json "$tmp/$report.json" --markdown "$tmp/$report.md"
+    [[ $(stat -f %Lp "$tmp/$report.json") == 600 && $(stat -f %Lp "$tmp/$report.md") == 600 ]]
+    if grep -Eq '4094[123]|Sun Dec|/Contents/|/private/|/Users/' "$tmp/$report."{md,json}; then exit 1; fi
+}
+window_export 0 runtime-groups --grouped
+window_export 0 runtime-summary --summary
+window_export 0 runtime-correlation --correlate --path "$tmp" --include-names
+window_export 0 runtime-brief --correlate --path "$tmp" --summary
+running_case 2 --running --json "$tmp/runtime-groups.json"
+running_case 2 --running --json - --markdown -
+running_case 0 --running --samples 3 --summary --json -
+[[ $output == '{"schema_version":2,'* && $output != *'Runtime executive'* ]]
+running_case 0 --running --samples 3 --summary --markdown -
+[[ $output == '# Rosetta Audit — Running'* ]]
 failed_sample=2
+window_export 1 runtime-partial --grouped
 running_case 1 --running --samples 3 --grouped
 [[ $output == *'Usable samples: 2/3'* && $output == *'Distinct instances: 3'* && $output == *'Partial window'* ]]
 failed_sample=0
 TEST_FIELDS=flags=,pid=,lstart=
 window_first="20000 40941 $started"
 window_second="$window_first"
+window_last="$window_first"
+window_export 0 runtime-flags
+/usr/bin/ruby -rjson - "$tmp" <<'RUBY'
+def window(name)
+  base = File.join(ARGV.first, "runtime-#{name}")
+  JSON.parse(File.read(base + ".json")).tap do |r|
+    md = File.read(base + ".md")
+    abort unless r["schema_version"] == 2 && md.include?(r["generated_at"])
+    abort unless md.scan(/^\| [^|]+ \| (\d+) \|$/).flatten.map(&:to_i) == r["summary"].values
+    abort if !r["include_names"] && (md + r.to_json).include?(".app")
+  end
+end
+groups = window("groups")
+abort unless groups["summary"].values_at("sightings", "distinct_instances", "repeat_sightings") == [6,4,2]
+abort unless groups["items"].size == 2 && window("summary")["items"].empty?
+named = window("correlation")
+abort unless named["items"].any? { |item| item["name"] == "ARM test ü.app" && item["helper"] == 2 }
+abort unless window("brief")["summary"] == named["summary"]
+abort unless window("partial")["partial"] && window("partial")["summary"]["usable_samples"] == 2
+abort unless window("flags")["view"] == "flags" && !window("flags")["summary"].key?("absolute_paths")
+RUBY
 running_case 0 --running --samples 2
 [[ $output == *'Distinct instances: 1 | Repeat sightings: 1'* && $output != *40941* ]]
 window_second='20000 bad identity'
 running_case 1 --running --samples 2
 [[ $output == *'Unreadable rows: 1'* && $output == *'Usable samples: 1/2'* ]]
 window_first=''
+running_case 1 --running --samples 2 --json "$tmp/unavailable.json"
+[[ ! -e $tmp/unavailable.json ]]
 running_case 1 --running --samples 2
 [[ $output == *'No usable process observations'* && $output != *'Translated: 0'* ]]
 for value in 0 -1 01 1.5 3601 123456789012345678901; do
@@ -218,7 +260,7 @@ running_case 2 --quick --samples 2
 TEST_FIELDS=flags=,comm=
 running_case 2 --running --grouped --grouped
 running_case 2 --running --deep
-running_case 2 --running --json "$tmp/forbidden"
+running_case 2 --running --json "$tmp/forbidden" --markdown "$tmp/forbidden"
 running_case 2 --running --running
 [[ ! -e $tmp/forbidden ]]
 out=$($cli --quick --path "$tmp")
@@ -824,7 +866,7 @@ RUBY
 if [[ -n ${SCHEMA_RUBY-} ]]; then
     (
         if [[ -n ${SCHEMA_GEMS-} ]]; then export GEM_HOME=$SCHEMA_GEMS; fi
-        "$SCHEMA_RUBY" tests/validate_schema.rb "$tmp"/{move,named-move,same,partial,quick-diff,offset,default,filter,group,ctrl,named,deep,summary,empty,gap}.json "$json"
+        "$SCHEMA_RUBY" tests/validate_schema.rb "$tmp"/{move,named-move,same,partial,quick-diff,offset,default,filter,group,ctrl,named,deep,summary,empty,gap}.json "$json" "$tmp"/runtime-*.json
     )
 fi
 echo PASS

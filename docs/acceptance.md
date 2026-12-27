@@ -26,6 +26,12 @@
 
 ## Report compatibility
 
+Keep the v1 schema unchanged. Validate running and correlation reports
+against the separate runtime schema v2 in source and packaged tests.
+Require agreement between both formats, one sampling window, distinct
+instance totals, aggregate-only summary views, opt-in app basenames and
+no process identifiers. Reject cross-version and unexpected fields.
+
 Use `schema_version` to select the contract, independently of the CLI
 release. Keep v1 field names, meanings, types, allowed values and privacy
 defaults stable. Objects are closed, so even a new field can break a strict

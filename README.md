@@ -57,8 +57,7 @@ the app main is translated. Zero means no flag was observed in this
 sample. Other users, hidden or short-lived processes and past activity
 may be missed. No target is launched or attached to. Exit 0 includes
 positive observations. Exit 1 indicates unavailable
-or incomplete evidence. This standalone terminal mode rejects scan,
-snapshot and export options with exit 2, except for the correlation scope below.
+or incomplete evidence. Incompatible scan and snapshot options exit 2.
 
 ### Repeat observations and summarize translation
 
@@ -94,7 +93,7 @@ bin/rosetta-audit --running --correlate
 bin/rosetta-audit --running --correlate --include-names --path /Applications/Example.app
 ```
 
-This terminal-only mode finishes sampling **before** one deep
+This mode finishes sampling **before** one deep
 inspection of apps in the usual Applications folders. Repeat `--path` to
 replace those roots. Standalone Library locations are excluded. No RA1
 snapshot is needed. The join runs in a pipe and does not save an inventory.
@@ -116,6 +115,38 @@ counted separately. Missing paths, unresolved matches within an app,
 review flags and static scan gaps produce exit 1. A missing match can
 also reflect path aliases, a process that already exited, or a file
 excluded by deep scan rules. It cannot establish inactivity or safe removal.
+
+### Runtime exports (0.6.0 development checkout)
+
+```sh
+bin/rosetta-audit --running --json -
+bin/rosetta-audit --running --grouped --samples 3 --interval 5 \
+  --json running.json --markdown running.report.md
+bin/rosetta-audit --running --correlate --summary --samples 3 \
+  --json correlation.json --markdown correlation.report.md
+```
+
+Use new files in a private directory. Both outputs share one sampling
+window and, for correlation, one disk scan. The UTC timestamp marks
+the start of collection. With one sample, `interval_seconds` is zero.
+Incomplete results retain `partial: true` and exit 1. If no sample is
+usable, the CLI exits 1 without creating a report.
+
+[Runtime schema v2](docs/runtime.schema.json) covers only `running` and
+`correlate`. The four existing modes still use [v1](docs/report.schema.json).
+Consumers limited to v1 should reject v2. RA1 snapshots are unchanged.
+
+- `flags` is the default for running. It omits paths and role metrics.
+- `grouped` reports app totals and distinct translated instances per role.
+  Correlation defaults to this view and adds disk evidence. An unresolved
+  row means an uncertain role or, in correlation, an unmatched executable.
+  Outside and unavailable instances appear only in the totals.
+- `summary` retains aggregate coverage with an empty `items` array.
+
+Runtime exports omit PIDs, process start times, executable names and
+paths. Only `--include-names` adds app basenames. It implies grouping
+and is incompatible with `--summary`. A saved report contains sensitive
+observations even when names are omitted.
 
 ### JSON and Markdown exports (0.5.0 or later)
 
