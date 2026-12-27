@@ -23,7 +23,10 @@ bin/rosetta-audit --help
 bin/rosetta-audit --version
 ```
 
-### Migration Research (0.4.0 development checkout)
+### Migration Research (0.4.0 or later)
+
+With Homebrew, use `rosetta-audit --research --summary` for a quick overview.
+For a source checkout, use the commands below.
 
 ```sh
 bin/rosetta-audit --research
@@ -144,9 +147,9 @@ keeps Intel component groups even when the parent has an ARM slice.
   `--intel-details` adds installation notes below Intel main rows.
 - `--deep` lists the individual Intel files and evidence behind the counts.
 
-Both compact views imply deep scanning and take the same time to inspect
-files. Choose just one. Neither accepts `--quick`, and `--summary` cannot
-show `--intel-details`. Filtering never changes totals.
+Outside migration research, both compact views imply deep scanning and
+exclude `--quick`. Choose just one. The summary excludes `--intel-details`.
+Filtering never changes totals.
 
 ```text
 Main           Intel   High Medium    Low  Application or standalone item
@@ -291,8 +294,9 @@ From a Git checkout, run `/bin/bash tests/test_audit.sh` for generated fixtures.
 share a synthetic reproduction and redacted counts. Output includes local
 paths and may reveal personal information.
 
-The CI workflow checks the packaged CLI on macOS and runs ShellCheck on Ubuntu and synthetic tests with
-the system Bash on macOS. It does not scan the runner's applications
+CI runs ShellCheck on Ubuntu. On macOS it checks source dates, runs
+synthetic tests with system Bash against the checkout and packaged CLI,
+and checks formula syntax. It does not scan the runner's applications
 or publish reports.
 
 [Changelog](CHANGELOG.md) · [Release checks](docs/acceptance.md) · [Roadmap and packaging](docs/roadmap.md) · MIT

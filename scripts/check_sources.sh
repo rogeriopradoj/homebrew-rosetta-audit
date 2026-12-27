@@ -14,8 +14,10 @@ records=$(awk '
         if (NF<6 || $NF!="\\") bad()
         if ($2=="Unverified") {
             if ($3!="none" || $4!="unknown") bad()
-        } else if ($2!~/^(Alternative|Same-product|Web|Built-in)$/ ||
-                   $3!~/^(high|medium|low)$/ || $4!~/^(core|partial)$/) bad()
+        } else if ($2=="Same-product") {
+            if ($3!="high" || $4!="core") bad()
+        } else if ($2!~/^(Alternative|Web|Built-in)$/ ||
+                   $3!~/^(high|medium|low)$/ || $4!="partial") bad()
         reviewed=$5
         if ((getline)<=0 || NF<2 || $NF!="\\") bad()
         if ((getline)<=0) bad()

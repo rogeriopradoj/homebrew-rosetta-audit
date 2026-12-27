@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 — Migration Research
+
+- Use `--research` to look up Intel main executables in an offline
+  catalog. Each reviewed entry includes a date, a publisher link and
+  limitations to check. No inventory leaves the Mac.
+- Distinguish native builds of the same product, alternative apps,
+  built-in features, web workflows and unverified cases. Evidence
+  confidence and functional fit are reported independently.
+- Use `--research --summary` for coverage and review priorities without
+  listing apps. Coverage includes partial and indirect leads. It does
+  not establish feature parity or indicate that removal is safe.
+- Check catalog dates and HTTPS link structure in CI. Maintainers review
+  sources before release and at least every 90 days.
+
+Research is opt-in. Existing quick scans, deep reports and RA1 snapshots
+retain their previous defaults.
+
 ## 0.3.0 — Private Snapshots & Comparison
 
 - Save a private plaintext RA1 inventory with `--snapshot FILE`. Deep

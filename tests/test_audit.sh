@@ -45,7 +45,7 @@ bundle Script
 printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" > "$exe"
 chmod +x "$exe"
 ln -s "$tmp" "$tmp/loop"
-[[ $($cli --version) == 'rosetta-audit 0.4.0-dev' ]]
+[[ $($cli --version) == 'rosetta-audit 0.4.0' ]]
 $cli --help | grep -q Usage
 out=$($cli --quick --path "$tmp")
 echo "$out"
@@ -525,5 +525,8 @@ for day in 2025-02-29 "$(date -u -v+1d +%F)" "$(date -u -v-91d +%F)"; do
     if /bin/bash scripts/check_sources.sh "$tmp/catalog" >/dev/null 2>&1; then exit 1; fi
 done
 source_fixture "$(date -u +%F)" http://example.org/test > "$tmp/catalog"
+if /bin/bash scripts/check_sources.sh "$tmp/catalog" >/dev/null 2>&1; then exit 1; fi
+source_fixture "$(date -u +%F)" https://example.org/test |
+    sed 's/Alternative high partial/Same-product low partial/' > "$tmp/catalog"
 if /bin/bash scripts/check_sources.sh "$tmp/catalog" >/dev/null 2>&1; then exit 1; fi
 echo PASS
