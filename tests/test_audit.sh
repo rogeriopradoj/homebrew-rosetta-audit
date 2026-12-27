@@ -88,11 +88,47 @@ running_case 1 --running
 TEST_ARM=1 TEST_FIELDS=flags=,comm=
 TEST_ROWS=$'4004 /private/Native\n20001 /private/My App.app/Contents/Helper.app/Contents/MacOS/Test Helper\n20000 /private/tool'
 running_case 0 --running --include-names
-[[ $output == *'Test Helper (inside My App.app)'* && $output == *'executable: tool'* ]]
+[[ $output == *'App #1 My App.app'* && $output == *'helper executable: Test Helper'* && $output == *'outside executable: tool'* ]]
 [[ $output != *private* && $output != *Native* && $output != *Helper.app* ]]
 TEST_ROWS='20000 -'
 running_case 1 --include-names --running
-[[ $output == *'Unavailable translated names: 1'* ]]
+[[ $output == *'Unavailable: 1'* && $output == *'No app attribution: 1'* ]]
+TEST_ROWS=$'4004 /private/Native\n4004 short'
+running_case 0 --grouped --running
+[[ $output == *'Visible paths: 1/2 absolute'* && $output == *'coverage: not applicable'* ]]
+# Two installations with the same basename must not merge. No executable
+# needs to exist for metadata-based process attribution.
+for location in first second; do
+    folder="$tmp/runtime/$location/Example App.app/Contents"
+    mkdir -p "$folder"
+    plutil -create xml1 "$folder/Info.plist"
+    plutil -insert CFBundleExecutable -string 'Real Main' "$folder/Info.plist"
+done
+first="$tmp/runtime/first/Example App.app/Contents"
+second="$tmp/runtime/second/Example App.app/Contents"
+TEST_ROWS="20000 $first/MacOS/Real Main
+20000 $second/MacOS/Sidecar
+20000 $first/Frameworks/Nested.app/Contents/MacOS/Real Main
+20000 $first/MacOS/Sidecar
+20000 $first/MacOS/Sidecar
+4004 $second/MacOS/Real Main
+20000 /private/Standalone"
+running_case 0 --running --grouped
+[[ $output == *'Visible paths: 7/7 absolute | Inside app bundles: 6'* ]]
+[[ $output == *'Translated in apps: 5/6 | Main: 1 | Helper: 4 | Unknown role: 0 | Outside: 1 | Unavailable: 0'* ]]
+[[ $output == *'App groups: 2 | Known roles within apps: 5/5'* ]]
+[[ $output == *'App #1 | Processes: 4 | Main: 1 | Helper: 3'* && $output == *'App #2 | Processes: 1 | Main: 0 | Helper: 1'* ]]
+[[ $output != *Example* && $output != *Sidecar* && $output != *Standalone* && $output != *"$tmp"* ]]
+running_case 0 --include-names --running --grouped
+[[ $output == *'App #2 Example App.app'* && $output == *'main executable: Real Main'* && $output != *"$tmp"* ]]
+TEST_ROWS="20000 $tmp/runtime/Missing.app/Contents/MacOS/Missing
+20000 short
+20000 $first/../Other"
+running_case 1 --running --grouped
+[[ $output == *'Unknown role: 1 | Outside: 0 | Unavailable: 2'* ]]
+[[ $output == *'Known roles within apps: 0/1'* ]]
+rm -r "$tmp/runtime"
+running_case 2 --running --grouped --grouped
 running_case 2 --running --deep
 running_case 2 --running --json "$tmp/forbidden"
 running_case 2 --running --running

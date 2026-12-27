@@ -8,6 +8,10 @@
   results, unavailable probes, nested bundles and missing names.
 - Only show basenames on request. Reject incompatible options before I/O.
   Keep RA1 and report schema v1 independent of process observations.
+- Group by outer bundle path. Test same-name installations, duplicate
+  helpers, a helper-only group and a main whose name differs from its app.
+  Reconcile translated totals with main, helper, unknown, outside and
+  unavailable counts. Empty denominators must not imply full coverage.
 - Verify on a Mac without starting Intel code. Record whether a positive
   flag was actually observed. Synthetic positives alone test parsing.
 

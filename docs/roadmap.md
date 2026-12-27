@@ -12,8 +12,10 @@
 - 0.6.0 (in development) — Runtime observations. First increment:
   opt-in `--running` for current-user translation flags and optional
   executable and enclosing app names. Keep static findings separate.
-  Next, evaluate reliable app grouping and process visibility limits
-  before adding runtime data to any export contract.
+  Group translated processes by enclosing app, distinguish main and
+  helper evidence and report path, attribution and role coverage.
+  Next, review live positive observations when available before
+  extending any export contract.
 - 1.0.0 — Review coverage, support and maintenance needs.
 
 ## Release checklist

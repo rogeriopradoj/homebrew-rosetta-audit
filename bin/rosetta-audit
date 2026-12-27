@@ -8,9 +8,10 @@ usage() {
        rosetta-audit [--deep | --quick] [--path DIR]... [--snapshot FILE] [--compare OLD]
        rosetta-audit --compare OLD [NEW] [--json FILE] [--markdown FILE] [--include-names]
        rosetta-audit [scan options] [--json FILE] [--markdown FILE] [--include-names]
-       rosetta-audit --running [--include-names]
+       rosetta-audit --running [--grouped] [--include-names]
        rosetta-audit --help | --version
---running observes current user process flags only. Names are opt-in basenames.
+--running reads current user flags. Add --grouped for app and role coverage.
+--running --include-names implies grouping and displays basenames.
 Use - for one output on stdout. Exports omit names and links by default.
 --include-names adds basenames and research references. Use new private files.
 --research shows dated offline migration leads for Intel app mains only.
@@ -27,53 +28,116 @@ Explicit paths replace defaults. Intel filtering preserves unknowns and totals.
 }
 invalid() { usage >&2; exit 2; }
 # Keep process evidence separate from the disk inventory and RA1.
+# Only inspect a regular plist for a translated process inside an app.
+running_rows() {
+    local row flags path owner exe role plist main
+    local pattern='^[[:space:]]*([^[:space:]]+)[[:space:]]*(.*)$'
+    local seen=0 bad=0 paths=0 apps=0
+    while IFS= read -r row; do
+        if ! [[ $row =~ $pattern ]]; then bad=$((bad+1)); continue; fi
+        flags=${BASH_REMATCH[1]}
+        path=${BASH_REMATCH[2]}
+        flags=${flags#0[xX]}
+        if [[ -z $flags || $flags == *[![:xdigit:]]* || ${#flags} -gt 8 ]]; then
+            bad=$((bad+1)); continue
+        fi
+        seen=$((seen+1))
+        owner=-
+        role=unavailable
+        exe=-
+        if ((grouped)) && [[ $path == /* && $path != */ && $path != *[[:cntrl:]]* &&
+            $path != *'/../'* && $path != *'/./'* && $path != *'//'* ]]; then
+            paths=$((paths+1))
+            exe=${path##*/}
+            role=outside
+            if [[ $path == *.app/Contents/* ]]; then
+                owner=${path%%.app/Contents/*}.app
+                apps=$((apps+1))
+                role=unknown
+            fi
+        fi
+        # macOS ps flags are hex. sys/proc.h P_TRANSLATED = 0x00020000.
+        (( (16#$flags & 0x20000) != 0 )) || continue
+        if [[ $owner != - ]]; then
+            plist=$owner/Contents/Info.plist
+            if [[ $path != "$owner/Contents/MacOS/$exe" ]]; then
+                role=helper
+            elif [[ -f $plist && ! -L $plist ]] &&
+                main=$(/usr/bin/plutil -extract CFBundleExecutable raw -expect string "$plist" 2>/dev/null) &&
+                [[ -n $main && $main != */* && $main != . && $main != .. && $main != *[[:cntrl:]]* ]]; then
+                if [[ $main == "$exe" ]]; then role=main; else role=helper; fi
+            fi
+        fi
+        printf 'P\t%s\t%s\t%s\n' "$owner" "$role" "$exe"
+    done
+    printf 'S\t%d\t%d\t%d\t%d\n' "$seen" "$bad" "$paths" "$apps"
+}
 running_report() {
     local fields=flags= rows
     if [[ $(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null) != 1 ]]; then
         echo 'Cannot observe translation without confirmed Apple silicon hardware.' >&2
         return 1
     fi
-    if ((named)); then fields=flags=,comm=; fi
+    if ((grouped)); then fields=flags=,comm=; fi
     if ! rows=$(/bin/ps -ww -U "$UID" -o "$fields" 2>/dev/null); then
         echo 'Process list unavailable.' >&2
         return 1
     fi
-    printf '%s\n' "$rows" | /usr/bin/awk -v names="$named" '
-    {
-        flags=tolower($1)
-        sub(/^0x/, "", flags)
-        if (flags !~ /^[0-9a-f]+$/ || length(flags)>8) { bad++; next }
-        seen++
-        # macOS ps flags are hex. sys/proc.h P_TRANSLATED = 0x00020000.
-        if (flags !~ /[2367abef]....$/) next
+    running_rows <<< "$rows" | /usr/bin/awk -F '\t' -v names="$named" -v groups="$grouped" '
+    $1=="S" { seen=$2; bad=$3; paths=$4; apps=$5; next }
+    $1=="P" {
         translated++
-        if (names) {
-            sub(/^[[:space:]]*[^[:space:]]+[[:space:]]*/, "")
-            gsub(/[[:cntrl:]]/, "?")
-            owner=""
-            count=split($0, parts, "/")
-            for (i=1; i<count; i++)
-                if (parts[i] ~ /\.app$/) { owner=parts[i]; break }
-            exe=parts[count]
-            if (!length(exe) || exe=="-" || exe=="?") { missing++; next }
-            print "Translated executable: " exe (owner ? " (inside " owner ")" : "")
+        if (!groups) next
+        role[$3]++
+        if ($2=="-") id=0
+        else {
+            if (!($2 in ids)) {
+                ids[$2]=++n
+                label[n]=$2
+                sub(/^.*\//, "", label[n])
+            }
+            id=ids[$2]
+            attributed++
         }
+        size[id]++
+        counts[id,$3]++
+        if (names && $3!="unavailable")
+            details[id]=details[id] "  " $3 " executable: " $4 "\n"
     }
     END {
         if (!seen) { print "No usable process observations."; exit 1 }
         printf "Current user processes: %d | Translated: %d | Unreadable rows: %d\n", seen, translated, bad
-        if (missing) printf "Unavailable translated names: %d\n", missing
+        if (groups) {
+            printf "Visible paths: %d/%d absolute | Inside app bundles: %d\n", paths,seen,apps
+            if (translated) {
+                printf "Translated in apps: %d/%d | Main: %d | Helper: %d | Unknown role: %d | Outside: %d | Unavailable: %d\n", attributed,translated,role["main"],role["helper"],role["unknown"],role["outside"],role["unavailable"]
+                printf "App groups: %d | Known roles within apps: %s\n", n,(attributed ? (attributed-role["unknown"]) "/" attributed : "not applicable")
+            } else print "Translated app and role coverage: not applicable"
+            for (i=1; i<=n; i++) {
+                printf "App #%d%s | Processes: %d | Main: %d | Helper: %d | Unknown: %d\n", i,(names ? " " label[i] : ""),size[i],counts[i,"main"],counts[i,"helper"],counts[i,"unknown"]
+                printf "%s",details[i]
+            }
+            if (size[0]) printf "No app attribution: %d\n%s",size[0],details[0]
+        }
         print "Point-in-time observation only. Helpers count separately. No usage history."
-        if (bad || missing) exit 1
+        if (bad || role["unknown"] || role["unavailable"]) exit 1
     }'
 }
-if [[ ${1-} == --running || ( ${1-} == --include-names && ${2-} == --running ) ]]; then
-    named=0
-    if (($# == 2)) && [[ $1 != "$2" && ( $1 == --include-names || $2 == --include-names ) ]]; then
-        named=1
-    elif (($# != 1)); then
-        invalid
-    fi
+running=0
+for option in "$@"; do
+    if [[ $option == --running ]]; then running=1; break; fi
+done
+if ((running)); then
+    named=0 grouped=0 running=0
+    for option in "$@"; do
+        case $option in
+            --running) ((running)) && invalid; running=1 ;;
+            --grouped) ((grouped)) && invalid; grouped=1 ;;
+            --include-names) ((named)) && invalid; named=1 ;;
+            *) invalid ;;
+        esac
+    done
+    ((named)) && grouped=1
     running_report
     exit $?
 fi

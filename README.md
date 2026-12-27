@@ -27,15 +27,30 @@ bin/rosetta-audit --version
 
 ```sh
 bin/rosetta-audit --running
+bin/rosetta-audit --running --grouped
 bin/rosetta-audit --running --include-names
 ```
 
 On Apple silicon this reads one macOS `ps` listing for the current real
 user. It counts visible processes with the hexadecimal `P_TRANSLATED`
-flag (0x00020000). The default requests flags alone. With names enabled,
-the CLI also requests executable paths and displays only translated
-executable basenames and the outermost enclosing .app name when present.
-Names can be sensitive. A path is a clue, not proof of ownership.
+flag (0x00020000). The default requests flags alone. `--grouped` also
+requests executable paths, without arguments. Groups use the full outer
+`.app/Contents/` location so identically named installations stay distinct.
+Only report-local numbers appear unless you use `--include-names`, which
+implies grouping and adds app and executable basenames. Names can be sensitive.
+
+Path coverage counts usable absolute paths across all readable flag rows.
+App attribution counts only translated processes. Role coverage uses only
+those attributed to apps. An empty denominator means not applicable.
+
+- Main requires the exact `Contents/MacOS/CFBundleExecutable` path using
+  the executable name from the outer app's Info.plist.
+- Helper means another executable inside that bundle, including nested
+  apps. This describes location, not a verified parent-child relationship.
+- Unknown means the main could not be distinguished from a sibling because
+  metadata was unavailable or invalid. Outside means an absolute path
+  without a recognized app container. Unavailable means no usable path.
+  Unknown and unavailable translated rows make the grouped result partial.
 
 Helpers count separately. A translated helper does not establish that
 the app main is translated. Zero means no flag was observed in this
