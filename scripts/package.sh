@@ -13,7 +13,7 @@ mkdir -p dist
 mkdir "$build"
 printf '%s\n' "$source_commit" > "$build/source-commit"
 git archive --prefix="$name/" "$source_commit" bin/rosetta-audit LICENSE README.md CHANGELOG.md docs/acceptance.md docs/roadmap.md \
-    docs/report.schema.json docs/runtime.schema.json docs/examples/synthetic-{quick,deep,research,compare}.{json,md} |
+    docs/report.schema.json docs/runtime.schema.json docs/examples/synthetic-{quick,deep,research,compare,running,correlate}.{json,md} |
     gzip -n > "$build/$name.tar.gz"
 tar -xzf "$build/$name.tar.gz" -C "$build"
 cli="$build/$name/bin/rosetta-audit"

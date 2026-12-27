@@ -22,7 +22,15 @@
 - Verify N readings and N−1 pauses. Separate sightings from distinct
   PID/start-time pairs. Cover PID reuse, concurrent helpers, missing
   readings, malformed identities and invalid bounds. Keep identifiers,
-  timestamps and per-app rows out of the executive summary.
+  process start times and per-app rows out of the executive summary.
+- For repeated observations, count path coverage over all readable rows.
+  Deduplicate translated instances before looking up their roles. Verify
+  that a persistent instance among 600 processes is counted once over
+  three readings. Metadata must be read only for translated app candidates.
+- Compare identical synthetic listings without sleep delays on the same
+  machine. Check median elapsed time across at least three trials and
+  verify identical counts. Separately time a live window with the requested
+  pauses. Report collection overhead separately from sleep and disk scans.
 
 ## Report compatibility
 
@@ -49,8 +57,10 @@ and Markdown layout are presentation details. RA1 is versioned separately.
 - Keep real exports outside Git. Markdown must lead with totals, visibly
   warn on partial coverage and group metrics by topic. Check table rendering,
   escaped names, dated links, zero net changes and empty lists.
-- Require Draft 2020-12 validation of the schema, all four documentation
-  examples and synthetic CLI output. Reject contradictory before/after
+- Require Draft 2020-12 validation of both schemas, the four v1 examples,
+  the two v2 examples and synthetic CLI output. Compare v2 examples with
+  regenerated JSON values and Markdown, allowing only the collection
+  timestamp to vary. Reject contradictory before/after
   states, unsupported versions, inconsistent research labels, missing
   evidence and identity fields in anonymous reports. Check arithmetic
   separately, including per-owner and global Intel deltas.
@@ -132,8 +142,9 @@ and Markdown layout are presentation details. RA1 is versioned separately.
 ## Release scope
 
 - Migration Research and snapshot comparisons use static evidence only.
-  Per-app runtime observation is deferred. The translation flag describes
-  the scanner process alone.
+  The static header describes the scanner process. Only explicit
+  `--running` observations inspect other processes. Correlation describes
+  sampled instances and cannot establish historical usage or safe removal.
 - Align the CLI, tests, package name, CI archive path, release instructions
   and formula with the candidate version during release preparation.
   Run the complete regression suite against source and packaged CLI.

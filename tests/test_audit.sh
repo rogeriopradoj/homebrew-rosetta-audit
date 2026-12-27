@@ -72,12 +72,18 @@ mock_processes() {
     printf '%s\n' "$TEST_ROWS"
     return "$TEST_STATUS"
 }
+# Run a separate Bash process so EXIT cleanup sees the same scope as the CLI.
+declare -f mock_processes mock_delay > "$tmp/mock-cli"
+cat "$tmp/process-cli" >> "$tmp/mock-cli"
 running_case() {
     local expected=$1 rc=0
     shift
-    # shellcheck source=/dev/null
-    output=$(source "$tmp/process-cli" "$@" 2>&1) || rc=$?
-    [[ $rc == "$expected" ]]
+    output=$(
+        export tmp TEST_FIELDS TEST_ROWS TEST_STATUS failed_sample window_first window_second window_last
+        TMPDIR="$tmp" /bin/bash "$tmp/mock-cli" "$@" 2>&1
+    ) || rc=$?
+    [[ $rc == "$expected" && $output != *'unbound variable'* ]]
+    if compgen -G "$tmp/.rosetta-audit.*" >/dev/null; then exit 1; fi
 }
 export TEST_ARM=1
 TEST_FIELDS=flags= TEST_STATUS=0
@@ -129,7 +135,7 @@ TEST_ROWS="20000 $first/MacOS/Real Main
 20000 /private/Standalone"
 running_case 0 --running --grouped
 [[ $output == *'Visible paths: 7/7 absolute | Inside app bundles: 6'* ]]
-[[ $output == *'Translated in apps: 5/6 | Main: 1 | Helper: 4 | Unknown role: 0 | Outside: 1 | Unavailable: 0'* ]]
+[[ $output == *'Translated in apps: 5/6 | Main: 1 | Helper: 4 | Unknown role: 0'* && $output == *'Outside: 1 | Unavailable: 0'* ]]
 [[ $output == *'App groups: 2 | Known roles within apps: 5/5'* ]]
 [[ $output == *'App #1 | Processes: 4 | Main: 1 | Helper: 3'* && $output == *'App #2 | Processes: 1 | Main: 0 | Helper: 1'* ]]
 [[ $output != *Example* && $output != *Sidecar* && $output != *Standalone* && $output != *"$tmp"* ]]
@@ -139,7 +145,7 @@ TEST_ROWS="20000 $tmp/runtime/Missing.app/Contents/MacOS/Missing
 20000 short
 20000 $first/../Other"
 running_case 1 --running --grouped
-[[ $output == *'Unknown role: 1 | Outside: 0 | Unavailable: 2'* ]]
+[[ $output == *'Unknown role: 1'* && $output == *'Outside: 0 | Unavailable: 2'* ]]
 [[ $output == *'Known roles within apps: 0/1'* ]]
 rm -r "$tmp/runtime"
 TEST_ROWS="20000 $tmp/Intel.app/Contents/MacOS/Main
@@ -151,7 +157,7 @@ TEST_ROWS="20000 $tmp/Intel.app/Contents/MacOS/Main
 20000 /private/tool"
 running_case 0 --running --correlate --path "$tmp"
 [[ $output == *'Inventory: 6 apps | Intel mains: 2 | With Intel components: 1'* ]]
-[[ $output == *'Apps with translated main: 2 (Intel-only: 1) | With translated helpers: 1 | Helpers only: 1 | No matched observation: 3'* ]]
+[[ $output == *'Apps with translated main: 2 (Intel-only: 1) | With translated helpers: 1'* && $output == *'Helpers only: 1 | No matched observation: 3'* ]]
 [[ $output == *'Matched processes: 2 main, 2 helper | Disk Intel: 3 | Universal: 1 | Review: 0'* ]]
 [[ $output == *'App outside inventory: 1 | Outside bundles: 1'* ]]
 [[ $output == *'Disk: arm64 | Intel components: 1 | Translated main: 0 | Helpers: 2'* ]]
@@ -257,6 +263,16 @@ running_case 2 --running --samples 2 --samples 2
 running_case 2 --running --samples 2 --interval 2 --interval 1
 running_case 2 --running --summary --include-names
 running_case 2 --quick --samples 2
+# A persistent translated instance among many native rows must stay unique.
+TEST_FIELDS=flags=,pid=,lstart=,comm=
+window_first=$(awk 'BEGIN { for (i=1; i<=600; i++)
+    print (i==600 ? "0xA0000" : "4004"),i,"Sun Dec  6 09:32:01 2026 /Synthetic/App.app/Contents/Helpers/Task" }')
+window_second=$window_first
+window_last=$window_first
+running_case 0 --running --samples 3 --summary
+[[ $output == *'Process rows: 1800'* && $output == *'Distinct instances: 1 | Repeat sightings: 2'* ]]
+[[ $output == *'Helper: 1'* && $output != *Synthetic* ]]
+unset window_first window_second window_last
 TEST_FIELDS=flags=,comm=
 running_case 2 --running --grouped --grouped
 running_case 2 --running --deep

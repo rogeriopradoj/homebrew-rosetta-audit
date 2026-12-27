@@ -217,7 +217,10 @@ details stay in the terminal.
 
 These examples use invented bundles and minimal file headers. The research
 fixture uses a catalog ID to exercise the lookup. The comparison shows an
-editor renamed during an Intel-to-ARM transition.
+editor renamed during an Intel-to-ARM transition. The anonymous running
+example has two usable samples out of three. The named correlation example
+shows six sightings of four distinct instances, including two helpers
+under an ARM app. All process observations in these examples are simulated.
 
 | Report | JSON | Markdown |
 | --- | --- | --- |
@@ -225,6 +228,8 @@ editor renamed during an Intel-to-ARM transition.
 | Deep | [Data](docs/examples/synthetic-deep.json) | [Report](docs/examples/synthetic-deep.md) |
 | Research | [Data](docs/examples/synthetic-research.json) | [Report](docs/examples/synthetic-research.md) |
 | Compare | [Data](docs/examples/synthetic-compare.json) | [Report](docs/examples/synthetic-compare.md) |
+| Running (v2) | [Data](docs/examples/synthetic-running.json) | [Report](docs/examples/synthetic-running.md) |
+| Correlate (v2) | [Data](docs/examples/synthetic-correlate.json) | [Report](docs/examples/synthetic-correlate.md) |
 
 ### Migration Research (0.4.0 or later)
 

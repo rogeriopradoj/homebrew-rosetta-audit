@@ -1,0 +1,43 @@
+{
+  "schema_version": 2,
+  "version": "0.6.0-dev",
+  "generated_at": "2026-12-27T17:46:16Z",
+  "mode": "running",
+  "view": "grouped",
+  "partial": true,
+  "include_names": false,
+  "summary": {
+    "samples": 3,
+    "interval_seconds": 1,
+    "usable_samples": 2,
+    "positive_samples": 2,
+    "peak_translated": 2,
+    "sightings": 3,
+    "distinct_instances": 3,
+    "repeat_sightings": 0,
+    "process_rows": 4,
+    "unreadable_rows": 0,
+    "absolute_paths": 4,
+    "bundle_rows": 4,
+    "app_groups": 2,
+    "main": 2,
+    "helper": 1,
+    "unknown_role": 0,
+    "outside": 0,
+    "unavailable": 0
+  },
+  "items": [
+    {
+      "id": 1,
+      "main": 2,
+      "helper": 0,
+      "unresolved": 0
+    },
+    {
+      "id": 2,
+      "main": 0,
+      "helper": 1,
+      "unresolved": 0
+    }
+  ]
+}

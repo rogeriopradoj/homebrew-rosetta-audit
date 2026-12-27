@@ -9,7 +9,7 @@ validator = JSONSchemer.schema(schema)
 runtime_schema = JSON.parse(File.read("#{docs}/runtime.schema.json"))
 abort "Invalid runtime schema" unless JSONSchemer.valid_schema?(runtime_schema)
 runtime = JSONSchemer.schema(runtime_schema)
-examples = %w[quick deep research compare].map { |mode| "#{docs}/examples/synthetic-#{mode}.json" }
+examples = %w[quick deep research compare running correlate].map { |mode| "#{docs}/examples/synthetic-#{mode}.json" }
 def totals_match?(report)
   s = report.fetch("summary")
   rows = report.fetch("items")
@@ -17,7 +17,13 @@ def totals_match?(report)
   if report["schema_version"] == 2
     return false unless s["sightings"] == s["distinct_instances"] + s["repeat_sightings"]
     return false unless s["positive_samples"] <= s["usable_samples"] && s["usable_samples"] <= s["samples"]
-    return false if s["usable_samples"] < s["samples"] && !report["partial"]
+    return false unless (s["samples"] == 1) == s["interval_seconds"].zero?
+    return false unless s["positive_samples"] <= s["sightings"] && s["sightings"] <= s["process_rows"]
+    return false unless s["peak_translated"] <= s["distinct_instances"]
+    return false unless s["sightings"] <= s["positive_samples"] * s["peak_translated"]
+    incomplete = s["usable_samples"] < s["samples"] ||
+      %w[unreadable_rows inventory_partial unavailable unknown_role unresolved review].any? { |key| s.fetch(key, 0) > 0 }
+    return false unless report["partial"] == incomplete
     return true if report["view"] == "flags"
     return false unless s["bundle_rows"] <= s["absolute_paths"] && s["absolute_paths"] <= s["process_rows"]
     roles = %w[main helper outside unavailable]
@@ -70,13 +76,27 @@ runtime_reports = []
   abort "Schema violation in #{File.basename(path)} at #{error['data_pointer']}" if error
   abort "Inconsistent totals in #{File.basename(path)}" unless totals_match?(report)
   if v2
-    runtime_reports << report
+    runtime_reports << report unless examples.include?(path)
     abort "v1 accepted runtime" if validator.valid?(report)
   end
   next unless v2 || examples.include?(path)
   abort "Example version differs from CLI" unless report["version"] == ENV.fetch("REPORT_VERSION", report["version"])
   md = File.read(path.sub(/\.json$/, ".md"))
-  abort "Example modes differ" unless v2 || path.end_with?("synthetic-#{report['mode']}.json")
+  if examples.include?(path)
+    abort "Example modes differ" unless path.end_with?("synthetic-#{report['mode']}.json")
+    if v2
+      fixture = report["mode"] == "running" ? "runtime-partial.json" : "runtime-correlation.json"
+      generated = ARGV.find { |f| File.basename(f) == fixture }
+      if generated
+        fresh = JSON.parse(File.read(generated))
+        stamp = fresh.fetch("generated_at")
+        fresh["generated_at"] = report["generated_at"]
+        abort "Stale #{fixture}" unless fresh == report
+        actual_md = File.read(generated.sub(/\.json$/, ".md")).sub(stamp, report["generated_at"])
+        abort "Stale Markdown for #{fixture}" unless md == actual_md
+      end
+    end
+  end
   abort "Example metadata differs" unless md.include?(report["generated_at"]) && md.include?(report["version"])
   abort "Missing Markdown summary" unless md.include?("## Summary")
   abort "Partial marker mismatch" if v2 && md.include?("Partial coverage") != report["partial"]
@@ -98,7 +118,7 @@ unless runtime_reports.empty?
   puts "Runtime schema PASS (#{runtime_reports.size} reports, 7 negative cases)"
 end
 
-report = JSON.parse(File.read(examples.last))
+report = JSON.parse(File.read(examples[3]))
 research = JSON.parse(File.read(examples[2]))
 owner = report["items"].first
 lead = research["items"].first

@@ -33,42 +33,51 @@ Explicit paths replace defaults. Intel filtering preserves unknowns and totals.
 }
 invalid() { usage >&2; exit 2; }
 # Keep process evidence separate from the disk inventory and RA1.
-# Only inspect a regular plist for a translated process inside an app.
+# Process the whole listing in one pass. Only translated identities, paths
+# and aggregate coverage leave this stage. Invalid paths never enter the TSV.
 running_rows() {
-    local row flags path owner exe role plist main
-    local pattern='^[[:space:]]*([^[:space:]]+)[[:space:]]*(.*)$'
-    local seen=0 bad=0 paths=0 apps=0 key=-
-    local identity='^([0-9]+)[[:space:]]+([A-Za-z]+ [A-Za-z]+ +[0-9]+ [0-9]+:[0-9]+:[0-9]+ [0-9]+)[[:space:]]*(.*)$'
-    while IFS= read -r row; do
-        if ! [[ $row =~ $pattern ]]; then bad=$((bad+1)); continue; fi
-        flags=${BASH_REMATCH[1]}
-        path=${BASH_REMATCH[2]}
-        flags=${flags#0[xX]}
-        if [[ -z $flags || $flags == *[![:xdigit:]]* || ${#flags} -gt 8 ]]; then
-            bad=$((bad+1)); continue
-        fi
-        if ((samples>1)); then
-            if ! [[ $path =~ $identity ]]; then bad=$((bad+1)); continue; fi
-            key=${BASH_REMATCH[1]}:${BASH_REMATCH[2]}
-            path=${BASH_REMATCH[3]}
-        fi
-        seen=$((seen+1))
-        owner=-
-        role=unavailable
-        exe=-
-        if ((grouped)) && [[ $path == /* && $path != */ && $path != *[[:cntrl:]]* &&
-            $path != *'/../'* && $path != *'/./'* && $path != *'//'* ]]; then
-            paths=$((paths+1))
+    /usr/bin/awk -v repeated="$((samples>1))" -v groups="$grouped" '
+    {
+        flags=tolower($1)
+        sub(/^0x/,"",flags)
+        if (flags !~ /^[0-9a-f]+$/ || length(flags)>8) { bad++; next }
+        sub(/^[[:space:]]*[^[:space:]]+[[:space:]]*/,"")
+        key="-"
+        if (repeated) {
+            if (!match($0,/^[0-9]+ +[A-Za-z]+ [A-Za-z]+ +[0-9]+ [0-9]+:[0-9]+:[0-9]+ [0-9]+( +|$)/)) {
+                bad++
+                next
+            }
+            key=substr($0,1,RLENGTH)
+            gsub(/ +/," ",key)
+            sub(/ $/,"",key)
+            $0=substr($0,RLENGTH+1)
+        }
+        seen++
+        if (groups && /^\// && !/\/$/ && !/[[:cntrl:]]/ && !/\/(\.\.?)?\//) {
+            paths++
+            if (index($0,".app/Contents/")) apps++
+        } else $0="-"
+        # Hex flags: P_TRANSLATED (0x00020000) is bit 1 of the fifth
+        # hex digit from the right, including when higher bits are set.
+        if (flags ~ /[2367abef]....$/) printf "P\t%s\t%s\n",key,$0
+    }
+    END { printf "S\t%d\t%d\t%d\t%d\n",seen,bad,paths,apps }'
+}
+# Inspect bundle metadata once per distinct translated instance.
+running_roles() {
+    local tag path owner role exe main plist
+    while IFS=$'\t' read -r tag path; do
+        if [[ $tag == S ]]; then printf 'S\t%s\n' "$path"; continue; fi
+        owner=- role=unavailable exe=-
+        if [[ $path != - ]]; then
             exe=${path##*/}
             role=outside
             if [[ $path == *.app/Contents/* ]]; then
                 owner=${path%%.app/Contents/*}.app
-                apps=$((apps+1))
                 role=unknown
             fi
         fi
-        # macOS ps flags are hex. sys/proc.h P_TRANSLATED = 0x00020000.
-        (( (16#$flags & 0x20000) != 0 )) || continue
         if ((!correlate)) && [[ $owner != - ]]; then
             plist=$owner/Contents/Info.plist
             if [[ $path != "$owner/Contents/MacOS/$exe" ]]; then
@@ -80,12 +89,11 @@ running_rows() {
             fi
         fi
         if ((correlate)); then
-            printf 'R\t%q\t%q\t%s\t%s\n' "$owner" "$path" "$role" "$key"
+            printf 'R\t%q\t%q\t%s\n' "$owner" "$path" "$role"
             continue
         fi
-        printf 'P\t%s\t%s\t%s\t%s\n' "$owner" "$role" "$exe" "$key"
+        printf 'P\t%s\t%s\t%s\n' "$owner" "$role" "$exe"
     done
-    printf 'S\t%d\t%d\t%d\t%d\n' "$seen" "$bad" "$paths" "$apps"
 }
 sample_processes() {
     local sample rows
@@ -113,9 +121,9 @@ observation_window() {
     }
     {
         current++; sightings++
-        if (requested>1 && found[$5]++) next
+        if (requested>1 && found[$2]++) next
         unique++
-        printf "%s\t%s\t%s\t%s\n",$1,$2,$3,$4
+        printf "P\t%s\n",$3
     }
     END {
         printf "S\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n",seen,bad,paths,apps,valid,positive,sightings,unique,peak
@@ -130,7 +138,7 @@ running_report() {
     fi
     if ((samples>1)); then fields+=,pid=,lstart=; fi
     if ((grouped)); then fields+=,comm=; fi
-    rows=$(observation_window) || { echo 'Observation interrupted.' >&2; return 1; }
+    rows=$(observation_window | running_roles) || { echo 'Observation interrupted.' >&2; return 1; }
     IFS=$'\t' read -r tag seen bad paths apps valid positive sightings unique peak <<< "${rows##*$'\n'}"
     if [[ $tag != S ]] || ((!valid)); then
         echo 'Process list unavailable. No usable process observations.' >&2
@@ -190,7 +198,7 @@ running_report() {
         if (groups) {
             printf "Visible paths: %d/%d absolute | Inside app bundles: %d\n", paths,seen,apps
             if (translated) {
-                printf "Translated in apps: %d/%d | Main: %d | Helper: %d | Unknown role: %d | Outside: %d | Unavailable: %d\n", attributed,translated,role["main"],role["helper"],role["unknown"],role["outside"],role["unavailable"]
+                printf "Translated in apps: %d/%d | Main: %d | Helper: %d | Unknown role: %d\nOutside: %d | Unavailable: %d\n", attributed,translated,role["main"],role["helper"],role["unknown"],role["outside"],role["unavailable"]
                 printf "App groups: %d | Known roles within apps: %s\n", n,(attributed ? (attributed-role["unknown"]) "/" attributed : "not applicable")
             } else print "Translated app and role coverage: not applicable"
             for (i=1; !brief && i<=n; i++) {
@@ -276,9 +284,9 @@ correlate_report() {
             exit (partial || failed || bad || missing || unavailable || review)
         }
         printf "Inventory: %d apps | Intel mains: %d | With Intel components: %d | Unknown mains: %d\n",n,intelApps,withComponents,unknown
-        printf "Apps with translated main: %d (Intel-only: %d) | With translated helpers: %d | Helpers only: %d | No matched observation: %d\n",mainApps,observedIntel,helperApps,helperOnly,noMatch
+        printf "Apps with translated main: %d (Intel-only: %d) | With translated helpers: %d\nHelpers only: %d | No matched observation: %d\n",mainApps,observedIntel,helperApps,helperOnly,noMatch
         printf "Matched processes: %d main, %d helper | Disk Intel: %d | Universal: %d | Review: %d\n",mainCount,helperCount,intel,universal,review
-        printf "Unresolved in app: %d | App outside inventory: %d | Outside bundles: %d | Unavailable paths: %d\n",missing,unmatched,outside,unavailable
+        printf "Unresolved in app: %d | App outside inventory: %d\nOutside bundles: %d | Unavailable paths: %d\n",missing,unmatched,outside,unavailable
         print "Sampling precedes disk inspection. No match does not prove inactivity. Helpers do not establish main translation."
         if (partial || failed || bad || missing || unavailable || review) { print "Partial coverage. Review inventory and process gaps."; exit 1 }
     }'
@@ -1314,7 +1322,15 @@ render_export() {
         }
         print "\n"
         if (partial) print "> **Partial coverage.** Some inputs were unresolved or skipped. Counts may be incomplete.\n"
-        if (runtime) print "Sampling can miss activity. A translated helper does not establish main translation.\n"
+        if (runtime) {
+            if (tot["usable_samples"] < tot["samples"])
+                printf "Samples without usable rows: %d.\n\n",tot["samples"]-tot["usable_samples"]
+            if (tot["inventory_partial"]) print "The disk inventory is incomplete.\n"
+            if (tot["distinct_instances"])
+                printf "%d sightings across %d positive samples. Each translated instance counts once per window.\n\n",tot["sightings"],tot["positive_samples"]
+            else print "No translation observed in the usable samples. Activity between readings may be missed.\n"
+            if (scope!="flags") print "A translated helper does not establish main translation.\n"
+        }
         else if (mode=="research") print "Coverage includes indirect and partial matches. Check feature support before switching.\n"
         else if (mode=="compare") print "Missing items alone do not establish removal.\n"
         else print "Static findings do not establish runtime use or safe removal.\n"
@@ -1329,7 +1345,26 @@ render_export() {
         labels["discovery_error"]="Discovery error (0/1)"; labels["limit_reached"]="Limit reached (0/1)"
         runtime=(mode=="running" || mode=="correlate")
         sections["samples"]="Observation window"; sections["process_rows"]="Process coverage"
-        sections["app_groups"]="Translated instances"; sections["main"]="Process roles"
+        sections["app_groups"]="Translated instances"
+        if (mode=="correlate") {
+            sections["main_apps"]="Application coverage"
+            sections["main"]="Translated instances"
+            sections["disk_intel"]="Matched instances by disk architecture"
+            sections["unresolved"]="Unmatched instances"
+        }
+        labels["samples"]="Requested samples"; labels["positive_samples"]="Samples with translation"
+        labels["peak_translated"]="Peak translated processes in one sample"
+        labels["sightings"]="Translated sightings"; labels["distinct_instances"]="Distinct translated instances"
+        labels["process_rows"]="Readable rows across all samples"; labels["absolute_paths"]="Rows with absolute paths"
+        labels["bundle_rows"]="Rows inside app bundles"; labels["app_groups"]="Distinct applications"
+        labels["main"]="Main executables"; labels["helper"]="Helpers"
+        labels["outside"]="Outside app bundles"; labels["unavailable"]="Path unavailable"
+        labels["main_apps"]="Translated main"; labels["helper_apps"]="Translated helper"
+        labels["intel_main_apps"]="Translated Intel-only main"; labels["no_match"]="No matched observation"
+        labels["apps_with_intel_components"]="Apps with Intel components"
+        labels["review"]="Architecture needs review"; labels["disk_intel"]="Intel-only"
+        labels["disk_universal"]="Universal"; labels["unresolved"]="Unresolved inside app"
+        labels["outside_inventory"]="App outside inventory"
         labels["interval_seconds"]="Pause (seconds)"; labels["inventory_partial"]="Partial inventory (0/1)"
         sections["applications"]="Applications"; sections["candidates"]="Deep scan"
         sections["leads"]="Migration routes"; sections["high"]="Confidence"
@@ -1443,8 +1478,9 @@ render_export() {
                     while (j<e && owner[j+1]==i) print event[++j]
                 }
             } else if (runtime && n) {
-                print "\n## Applications\n"
-                print "| ID | " (named?"Name | ":"") "Main | Helpers | Unresolved |" (mode=="correlate"?" Disk | Intel files | Review |":"")
+                print "\n## Evidence by application\n"
+                print "Main and helper counts refer to distinct translated instances.\n"
+                print "| ID | " (named?"Name | ":"") "Main | Helpers | Unresolved |" (mode=="correlate"?" Main on disk | Intel files | Review |":"")
                 print "|---:|" (named?"---|":"") "---:|---:|---:|" (mode=="correlate"?"---|---:|---:|":"")
                 for (i=1;i<=n;i++) print rows[i]
             } else if (n) {

@@ -9,7 +9,7 @@
   for Intel mains with dated publisher links and explicit coverage gaps.
 - 0.5.0 — JSON and Markdown reports for quick, deep, migration research
   and snapshot comparisons. JSON Schema v1 defines the export contract.
-- 0.6.0 (in development) — Runtime observations. First increment:
+- 0.6.0 (in development) — Runtime observations:
   opt-in `--running` for current-user translation flags and optional
   executable and enclosing app names. Keep static findings separate.
   Group translated processes by enclosing app, distinguish main and
@@ -18,7 +18,8 @@
   using `--running --correlate`. Support bounded repeated samples,
   instance deduplication and executive summaries without saving history.
   Export the same window as JSON and Markdown under a separate runtime
-  schema v2. Preserve v1 for existing reports. Review live positives
+  schema v2. Verify synthetic running and correlation examples against
+  the CLI and preserve v1 for existing reports. Review live positives
   when available without launching targets for testing.
 - 1.0.0 — Review coverage, support and maintenance needs.
 
