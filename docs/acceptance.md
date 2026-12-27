@@ -1,19 +1,36 @@
-# 0.5.0 development checks
+# 0.5.0 acceptance gates
+
+## Report compatibility
+
+Use `schema_version` to select the contract, independently of the CLI
+release. Keep v1 field names, meanings, types, allowed values and privacy
+defaults stable. Objects are closed, so even a new field can break a strict
+reader. An incompatible change requires a new schema version, examples
+and migration notes. Reject unknown versions. Object key order, whitespace
+and Markdown layout are presentation details. RA1 is versioned separately.
+
+## Required export checks
 
 - Parse JSON with an independent parser. Compare Markdown and JSON
   totals on the same scan. Reconcile deep owner counts and research leads.
 - Test empty, partial and filtered scopes, named rows with punctuation,
   summary-only output and clean stdout. Check file permissions, symlink
   refusal, collisions, temporary file cleanup and opt-in disclosure.
-- Keep real exports outside Git. Run the following regression checks.
-- Validate the Draft 2020-12 schema and synthetic examples with
-  `ruby tests/validate_schema.rb` when JSONSchemer is already available.
-  Set `SCHEMA_RUBY` to that Ruby executable for additional checks on
-  generated reports in the Bash suite. Set `SCHEMA_GEMS` if needed.
+- Keep real exports outside Git. Markdown must lead with totals, visibly
+  warn on partial coverage and group metrics by topic. Check table rendering,
+  escaped names, dated links, zero net changes and empty lists.
+- Require Draft 2020-12 validation of the schema, all four documentation
+  examples and synthetic CLI output. Reject contradictory before/after
+  states, unsupported versions, inconsistent research labels, missing
+  evidence and identity fields in anonymous reports. Check arithmetic
+  separately, including per-owner and global Intel deltas.
+- Run `/bin/bash scripts/test_reports.sh` from the checkout and repeat with
+  the extracted CLI path. CI compares packaged docs with the checkout and
+  validates each against its own schema. A missing validator must fail CI.
+  The wrapper uses JSONSchemer from an existing Ruby or Homebrew toolchain.
+  Set `SCHEMA_RUBY` and optionally `SCHEMA_GEMS` for another local copy.
 - Check live and saved comparisons, moves, hidden metadata, partial and
   incompatible inputs, grouped events and offsetting Intel deltas.
-
-## 0.4.0 acceptance gates
 
 ## Source maintenance
 

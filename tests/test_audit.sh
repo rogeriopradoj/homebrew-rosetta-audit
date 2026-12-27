@@ -438,7 +438,8 @@ Dir.chdir(ARGV[0]) do
     data = JSON.parse(File.read(base+".json"))
     md = File.read(base+".md")
     abort unless data["mode"] == "compare" && data["summary"]["changed_owners"] == data["items"].size
-    abort unless data["summary"].all? { |k,v| md.include?("| "+k.tr("_"," ")+" | "+v.to_s+" |") }
+    abort unless data["summary"].all? { |k,v| md.downcase.include?("| "+k.tr("_"," ")+" | "+v.to_s+" |") }
+    abort unless md.include?("## Changes by owner") && md.include?("**Changed owners: "+data["items"].size.to_s+"**")
     abort if (md+data.to_s).include?(Dir.pwd) || (md+data.to_s).include?("org.example")
     data
   end
@@ -631,7 +632,8 @@ Dir.chdir(dir) do
   abort unless md.include?("&#124;") && md.include?(named["source"])
   deep = report(dir, "deep")
   abort unless deep["summary"]["mixed_apps"] == 0 && deep["items"].first["intel_components"] == 1
-  abort unless File.read("deep.md").include?("| intel components | 1 |")
+  abort unless File.read("deep.md").include?("| Intel components | 1 |")
+  abort unless md.include?("**Catalog coverage: 1/1 (100.0%)**") && md.include?("## Migration checks")
   summary = report(dir, "summary")
   abort unless summary["items"].empty? && summary["summary"] == audit["summary"]
   abort unless report(dir, "empty")["items"].empty?
@@ -646,6 +648,9 @@ Dir.chdir(dir) do
 end
 RUBY
 if [[ -n ${SCHEMA_RUBY-} ]]; then
-    GEM_HOME=${SCHEMA_GEMS-} "$SCHEMA_RUBY" tests/validate_schema.rb "$tmp"/{move,named-move,same,partial,quick-diff,offset,default,filter,group,ctrl,named,deep,summary,empty,gap}.json "$json"
+    (
+        if [[ -n ${SCHEMA_GEMS-} ]]; then export GEM_HOME=$SCHEMA_GEMS; fi
+        "$SCHEMA_RUBY" tests/validate_schema.rb "$tmp"/{move,named-move,same,partial,quick-diff,offset,default,filter,group,ctrl,named,deep,summary,empty,gap}.json "$json"
+    )
 fi
 echo PASS

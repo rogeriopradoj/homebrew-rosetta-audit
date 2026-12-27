@@ -4,10 +4,14 @@
   "type": "object",
   "properties": {
     "schema_version": { "const": 1 },
-    "version": { "type": "string" },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
     "generated_at": {
       "type": "string",
-      "format": "date-time"
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
     },
     "mode": {
       "enum": [ "quick", "deep", "research", "compare" ]
@@ -148,7 +152,33 @@
                     "required": [ "name" ]
                   }
                 }
-              }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "required": [ "status" ],
+                    "properties": {
+                      "status": { "const": "moved" }
+                    }
+                  },
+                  "then": {
+                    "required": [ "previous_name" ]
+                  }
+                },
+                {
+                  "if": {
+                    "required": [ "category" ],
+                    "properties": {
+                      "category": {
+                        "not": { "const": "Unverified" }
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [ "candidate", "check", "reviewed", "source" ]
+                  }
+                }
+              ]
             }
           }
         }
@@ -373,9 +403,62 @@
           },
           "then": {
             "required": [ "category", "confidence", "fit" ]
+          },
+          "else": {
+            "properties": {
+              "category": false,
+              "confidence": false,
+              "fit": false,
+              "candidate": false,
+              "check": false,
+              "reviewed": false,
+              "source": false,
+              "workflow": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [ "category" ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "properties": {
+                  "category": { "const": "Same-product" },
+                  "confidence": { "const": "high" },
+                  "fit": { "const": "core" }
+                }
+              },
+              {
+                "properties": {
+                  "category": { "const": "Unverified" },
+                  "confidence": { "const": "none" },
+                  "fit": { "const": "unknown" }
+                }
+              },
+              {
+                "properties": {
+                  "category": {
+                    "enum": [ "Alternative", "Built-in", "Web" ]
+                  },
+                  "confidence": {
+                    "enum": [ "high", "medium", "low" ]
+                  },
+                  "fit": { "const": "partial" }
+                }
+              }
+            ]
           }
         }
-      ]
+      ],
+      "dependentRequired": {
+        "candidate": [ "check", "reviewed", "source" ],
+        "check": [ "candidate", "reviewed", "source" ],
+        "reviewed": [ "candidate", "check", "source" ],
+        "source": [ "candidate", "check", "reviewed" ],
+        "workflow": [ "candidate", "check", "reviewed", "source" ]
+      }
     },
     "quickDiff": {
       "type": "object",
@@ -407,6 +490,11 @@
           },
           "then": {
             "required": [ "architecture_after" ]
+          },
+          "else": {
+            "properties": {
+              "architecture_after": false
+            }
           }
         },
         {
@@ -419,6 +507,24 @@
           },
           "then": {
             "required": [ "architecture_before" ]
+          },
+          "else": {
+            "properties": {
+              "architecture_before": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": { "const": "moved" }
+            }
+          },
+          "then": {},
+          "else": {
+            "properties": {
+              "previous_name": false
+            }
           }
         }
       ]
@@ -460,6 +566,11 @@
           },
           "then": {
             "required": [ "architecture_after" ]
+          },
+          "else": {
+            "properties": {
+              "architecture_after": false
+            }
           }
         },
         {
@@ -472,6 +583,24 @@
           },
           "then": {
             "required": [ "architecture_before" ]
+          },
+          "else": {
+            "properties": {
+              "architecture_before": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": { "const": "moved" }
+            }
+          },
+          "then": {},
+          "else": {
+            "properties": {
+              "previous_name": false
+            }
           }
         }
       ]
@@ -507,6 +636,11 @@
           },
           "then": {
             "required": [ "after" ]
+          },
+          "else": {
+            "properties": {
+              "after": false
+            }
           }
         },
         {
@@ -519,6 +653,11 @@
           },
           "then": {
             "required": [ "before" ]
+          },
+          "else": {
+            "properties": {
+              "before": false
+            }
           }
         }
       ]

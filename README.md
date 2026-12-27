@@ -56,6 +56,11 @@ Intel mains and unresolved entries. Filters retain inventory totals.
 Summary views leave items empty. A partial report exits 1 and counts can
 be incomplete. Invalid options and export errors exit 2.
 
+For automation, select the schema by `schema_version` and read fields by
+name. The CLI version is independent. Markdown highlights the main counts,
+groups supporting metrics and flags incomplete scans. Its layout can change.
+See the [compatibility policy](docs/acceptance.md#report-compatibility).
+
 #### Comparison exports
 
 Use a saved baseline with the original scan options or two saved snapshots
@@ -364,9 +369,10 @@ From a Git checkout, run `/bin/bash tests/test_audit.sh` for generated fixtures.
 share a synthetic reproduction and redacted counts. Output includes local
 paths and may reveal personal information.
 
-CI runs ShellCheck on Ubuntu. On macOS it checks source dates, runs
-synthetic tests with system Bash against the checkout and packaged CLI,
-and checks formula syntax. It does not scan the runner's applications
-or publish reports.
+CI runs ShellCheck on Ubuntu. On macOS it checks source dates, formula
+syntax, synthetic reports and the JSON contract for both the checkout and
+packaged CLI. Run `/bin/bash scripts/test_reports.sh` for the complete
+suite with an existing JSONSchemer installation. The scanner itself has no
+validator dependency. CI does not scan the runner's apps or publish reports.
 
 [Changelog](CHANGELOG.md) · [Release checks](docs/acceptance.md) · [Roadmap and packaging](docs/roadmap.md) · MIT

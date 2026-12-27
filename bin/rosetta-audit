@@ -992,8 +992,43 @@ render_export() {
     }
     function field(key,value) { return ", " q(key) ": " q(value) }
     function flag(v) { return v+0 ? "true" : "false" }
+    function label(k) {
+        if (k in labels) return labels[k]
+        gsub(/_/," ",k)
+        return toupper(substr(k,1,1)) substr(k,2)
+    }
+    function overview() {
+        if (mode=="compare") {
+            printf "**Changed owners: %d**",tot["changed_owners"]
+            if (scope=="deep") printf " · **Intel components: %d → %d (%+d)**",tot["intel_before"],tot["intel_after"],tot["intel_delta"]
+        } else {
+            printf "**Applications: %d** · **Intel mains: %d**",tot["applications"],tot["intel_mains"]
+            if (mode=="deep") printf " · **Intel components: %d**",tot["intel_components"]
+            if (mode=="research") {
+                printf " · **Catalog coverage: "
+                if (tot["intel_mains"]+0) printf "%d/%d (%.1f%%)",tot["leads"],tot["intel_mains"],100*tot["leads"]/tot["intel_mains"]
+                else printf "n/a"
+                printf "**"
+            }
+        }
+        print "\n"
+        if (partial) print "> **Partial coverage.** Some inputs were unresolved or skipped. Counts may be incomplete.\n"
+        if (mode=="research") print "Coverage includes indirect and partial matches. Check feature support before switching.\n"
+        else if (mode=="compare") print "Missing items alone do not establish removal.\n"
+        else print "Static findings do not establish runtime use or safe removal.\n"
+    }
     BEGIN {
         for (i=33;i<=126;i++) if (sprintf("%c",i) ~ /[[:punct:]]/) entity[sprintf("%c",i)]="&#" i ";"
+        delete entity["."]; delete entity["-"]; delete entity[","]; delete entity[":"]
+        labels["intel"]="Intel (x86_64)"; labels["intel_mains"]="Intel mains"
+        labels["arm64"]="ARM64"; labels["i386"]="Intel (i386)"
+        labels["intel_components"]="Intel components"; labels["partial"]="Partial fit"
+        labels["core"]="Core fit"; labels["none"]="No confidence rating"
+        labels["discovery_error"]="Discovery error (0/1)"; labels["limit_reached"]="Limit reached (0/1)"
+        sections["applications"]="Applications"; sections["candidates"]="Deep scan"
+        sections["leads"]="Migration routes"; sections["high"]="Confidence"
+        sections["core"]="Functional fit"; sections["apps_added"]="Inventory changes"
+        sections["intel_before"]="Intel components"; sections["unrecognized"]="Scan limits and errors"
         split("category confidence fit candidate check reviewed source workflow",keys," ")
     }
     $1=="V" && mode=="compare" { scope=$2; next }
@@ -1009,9 +1044,9 @@ render_export() {
             if (scope=="deep") line=line ", \"intel_before\":" $9 ", \"intel_after\":" $10 ", \"intel_delta\":" ($10-$9) ", \"components\":["
             rows[n]=line
         } else {
-            line="### #" n " " $2 (named?" — " md($3):"") "\n"
+            line="### #" n " " label($2) (named?" — " md($3):"") "\n"
             if (named && $2=="moved") line=line "\n- Moved from " md($4)
-            if ($5!="" || $6!="") line=line "\n- Architecture: " ($5!=""?$5:"—") " → " ($6!=""?$6:"—")
+            if ($5!=$6) line=line "\n- Architecture: " ($5!=""?$5:"—") " → " ($6!=""?$6:"—")
             if ($7) line=line "\n- Version changed"
             if ($8) line=line "\n- Bundle ID changed"
             if (scope=="deep") line=line sprintf("\n- Intel components: %d → %d (%+d)",$9,$10,$10-$9)
@@ -1046,13 +1081,13 @@ render_export() {
             if (mode=="deep") line=line " " $4 " | " $5 " | " $6 " | " $7 " |"
             if (mode=="research") {
                 line=line " " $8 " | " $9 " | " $10 " |"
-                if ($11!="") notes[n]="**#" n " " md($11) "** — " md($12) " [Source " $13 "](" $14 ")" ($15!="" ? " [Workflow](" $15 ")" : "")
+                if ($11!="") notes[n]="### #" n " " md($11) "\n\n" md($12) "\n\n[Source reviewed " $13 "](" $14 ")" ($15!="" ? " · [Workflow](" $15 ")" : "")
             }
             rows[n]=line
         }
         next
     }
-    $1=="M" && NF==3 { metrics[++m]=$2; values[m]=$3; next }
+    $1=="M" && NF==3 { metrics[++m]=$2; values[m]=$3; tot[$2]=$3; next }
     $1=="END" { ended=1; partial=$2; next }
     { bad=1 }
     END {
@@ -1071,13 +1106,17 @@ render_export() {
             }
             print "]}"
         } else {
-            print "# Rosetta Audit " version " — " mode "\n"
-            print stamp " · " scope " · " (partial ? "**Partial coverage**" : "Complete scan") "\n"
-            print "Static findings do not establish runtime use or safe removal.\n"
-            print "## Summary\n\n| Metric | Count |\n|---|---:|"
-            for (i=1;i<=m;i++) { gsub(/_/," ",metrics[i]); print "| " metrics[i] " | " values[i] " |" }
+            print "# Rosetta Audit — " label(mode) "\n"
+            print "Version " version " · " stamp " · View: " scope "\n"
+            overview()
+            print "## Summary"
+            for (i=1;i<=m;i++) {
+                k=metrics[i]
+                if (k in sections) print "\n### " sections[k] "\n\n| Metric | Count |\n|---|---:|"
+                print "| " label(k) " | " values[i] " |"
+            }
             if (mode=="compare") {
-                print "\nMissing items alone do not establish removal."
+                print "\n## Changes by owner"
                 if (!n) print "\nNo changes detected."
                 for (i=1;i<=n;i++) {
                     print "\n" rows[i]
@@ -1088,7 +1127,10 @@ render_export() {
                 print "| ID | " (named?"Name | ":"") "Architecture |" (mode=="deep"?" Intel files | High | Medium | Low |":mode=="research"?" Category | Confidence | Fit |":"")
                 print "|---:|" (named?"---|":"") "---|" (mode=="deep"?"---:|---:|---:|---:|":mode=="research"?"---|---|---|":"")
                 for (i=1;i<=n;i++) print rows[i]
-                for (i=1;i<=n;i++) if (i in notes) print "\n" notes[i]
+                for (i=1;i<=n;i++) if (i in notes) {
+                    if (!printed++) print "\n## Migration checks"
+                    print "\n" notes[i]
+                }
             }
         }
     }' "$records"
