@@ -23,13 +23,15 @@ bin/rosetta-audit --help
 bin/rosetta-audit --version
 ```
 
-### Private snapshots (unreleased, from source)
+### Private Snapshots & Comparison (0.3.0 or later)
 
-Choose an existing private directory outside your checkout. Each destination
-must be new. These examples use the default deep scan.
+Use a private directory outside your checkout. Each destination must be
+new. These examples use the default deep scan from source. With Homebrew,
+replace `bin/rosetta-audit` with `rosetta-audit`.
 
 ```sh
 dir="$HOME/Library/Application Support/rosetta-audit/snapshots"
+(umask 077 && mkdir -p "$dir")
 bin/rosetta-audit --snapshot "$dir/before.ra1"
 bin/rosetta-audit --compare "$dir/before.ra1"
 bin/rosetta-audit --compare "$dir/before.ra1" --snapshot "$dir/after.ra1"
@@ -176,7 +178,8 @@ the executable under Contents/MacOS. For iOS-style wrappers without
 Contents, the scanner reads the WrappedBundle link text and accepts
 only a direct Wrapper/Name.app folder. It reads the inner Info.plist
 and executable directly, rejecting linked directories or files.
-The outer app counts once. It never launches apps, installs tools or saves reports.
+The outer app counts once. The scanner never launches apps or installs
+tools. Only `--snapshot` persists an inventory.
 The header shows ARM64 hardware support, the process environment,
 the sysctl translation flag (1 means translated) and brew on PATH.
 Restricted environments may report unknown.

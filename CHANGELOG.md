@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 — Private Snapshots & Comparison
+
+- Save a private plaintext RA1 inventory with `--snapshot FILE`. Deep
+  inspection is the default for snapshots. Use `--quick` for apps only.
+- Compare a fresh scan with `--compare OLD` or two saved inventories
+  with `--compare OLD NEW`. Combine a live comparison with `--snapshot`
+  to retain the new state without overwriting the baseline.
+- Group changes by app or standalone owner. Show moves, version changes,
+  architecture transitions and the Intel count before and after.
+- Preserve partial coverage from either input and reject incompatible
+  scopes. A missing item alone cannot confirm removal or runtime use.
+
 ## 0.2.0 — Deep Scan
 
 - Inspect Intel-only helpers, frameworks, plugins, libraries and drivers with

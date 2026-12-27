@@ -25,11 +25,11 @@
   Missing entries alone cannot establish an uninstall. Architecture
   changes cannot establish runtime use.
 
-## Open scope and release checks
+## Release scope
 
-- Resolve the original observed-translation milestone before release.
-  The scanner reports its own translation state. Per-app runtime evidence
-  is still pending and must stay distinct from static inventory changes.
+- Private Snapshots & Comparison covers static inventory changes only.
+  Per-app runtime observation is deferred. The translation flag describes
+  the scanner process alone.
 - Align the CLI, tests, package name, CI archive path, release instructions
   and formula with the candidate version during release preparation.
   Keep the following regression and distribution checks from 0.2.0.

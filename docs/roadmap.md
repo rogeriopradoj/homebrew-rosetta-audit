@@ -3,11 +3,12 @@
 - 0.1.0 — Released main-executable scan and installation clues.
 - 0.2.0 — Group Intel components by parent, check
   standalone drivers and plugins, and report deep scan limits.
-- 0.3.0 — Private snapshots and grouped local comparisons. The original
-  goal of distinguishing observed translation from possible dependencies
-  remains open. See the [acceptance gates](acceptance.md).
+- 0.3.0 — Private Snapshots & Comparison. Save local RA1 inventories,
+  compare by owner and show Intel count changes.
 - 0.4.0 — Offer opt-in migration research with dated sources.
 - 0.5.0 — Add JSON and Markdown reports.
+- Future work (unscheduled) — Investigate observed per-app translation
+  separately from static architecture evidence.
 - 1.0.0 — Review coverage, support and maintenance needs.
 
 ## Release checklist
@@ -19,8 +20,10 @@ with the private build and retain the exact compressed file.
 
 ```sh
 /bin/bash scripts/package.sh
-/bin/bash tests/test_audit.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.2.0/bin/rosetta-audit"
+/bin/bash tests/test_audit.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.3.0/bin/rosetta-audit"
 ```
 
+Tag the recorded source commit. A later formula-only commit changes the
+Git archive metadata, so retain the original asset and its SHA-256.
 The formula targets a versioned release asset. If source changes, rebuild
 before release and update the checksum. Never replace a published asset.

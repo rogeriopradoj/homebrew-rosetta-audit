@@ -45,7 +45,7 @@ bundle Script
 printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" > "$exe"
 chmod +x "$exe"
 ln -s "$tmp" "$tmp/loop"
-[[ $($cli --version) == 'rosetta-audit 0.2.0' ]]
+[[ $($cli --version) == 'rosetta-audit 0.3.0' ]]
 $cli --help | grep -q Usage
 out=$($cli --quick --path "$tmp")
 echo "$out"
@@ -361,6 +361,13 @@ check_scan 2 'scope or mode mismatch' --quick --path "$tmp/Samples" --compare "$
 check_scan 2 'scope or mode mismatch' --path "$tmp/Empty" --compare "$after"
 sed '$d' "$before" > "$tmp/truncated"
 check_scan 2 'incomplete snapshot' --compare "$before" "$tmp/truncated"
+sed 's/^END.*/END	0	1	999/' "$before" > "$tmp/bad-count"
+check_scan 2 'count mismatch' --compare "$before" "$tmp/bad-count"
+sed '1s/deep/quick/' "$before" > "$tmp/bad-mode"
+check_scan 2 'malformed record' --compare "$tmp/bad-mode" "$tmp/bad-mode"
+sed 's/^END	0/END	1/' "$before" > "$tmp/partial-copy"
+check_scan 1 'Partial coverage' --compare "$before" "$tmp/partial-copy"
+check_scan 1 'Partial coverage' --compare "$tmp/partial-copy" "$before"
 check_scan 1 'snapshot saved' --snapshot "$tmp/partial" --path "$tmp/Incomplete.app"
 check_scan 1 'Partial coverage' --compare "$tmp/partial" "$tmp/partial"
 ln -s "$before" "$tmp/link"

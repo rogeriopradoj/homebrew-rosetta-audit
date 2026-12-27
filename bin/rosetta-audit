@@ -6,7 +6,9 @@ usage() {
        rosetta-audit [--deep | --quick] [--path DIR]... [--snapshot FILE] [--compare OLD]
        rosetta-audit --compare OLD NEW
        rosetta-audit --help | --version
-Snapshots default to deep mode. Use the same scope when comparing.
+--snapshot writes a new private plaintext file. Default mode is deep.
+--compare OLD scans the same scope again. Repeat any --path and --quick options.
+--compare OLD NEW compares two saved inventories without a scan.
 Inspect main executables in /Applications and ~/Applications.
 --deep also reports Intel components in bundles and selected Library locations.
 --grouped shows one row per owner. --summary shows totals and gaps only.
@@ -31,7 +33,7 @@ tracking=0
 while (($#)); do
     case $1 in
         --help|-h) [[ $OPT == "$1" ]] || invalid; usage; exit ;;
-        --version) [[ $OPT == "$1" ]] || invalid; echo 'rosetta-audit 0.2.0'; exit ;;
+        --version) [[ $OPT == "$1" ]] || invalid; echo 'rosetta-audit 0.3.0'; exit ;;
         --quick) quick=1 ;;
         --deep) deep=1 ;;
         --grouped) deep=1; grouped=1 ;;
@@ -134,14 +136,14 @@ compare_files() {
         if ($4!="\047\047") { seen[n,$4]++; byid[n,$4]=$2 }
         next
     }
-    $1=="C" && NF==4 {
+    $1=="C" && NF==4 && mode[n]=="deep" {
         k=$2 FS $3
         if ((n,k) in kind) fail("duplicate component or overlapping roots")
         files[n,++cc[n]]=k; kind[n,k]=$4
         if (isIntel($4)) { intelCount[n]++; counts[n,$2]++ }
         next
     }
-    $1=="END" && NF==4 && $2~/^[01]$/ && $3==ac[n]+0 && $4==cc[n]+0 { ended[n]=1; partial+=$2; next }
+    $1=="END" && NF==4 && $2~/^[01]$/ && $3~/^[0-9]+$/ && $4~/^[0-9]+$/ && $3==ac[n]+0 && $4==cc[n]+0 { ended[n]=1; partial+=$2; next }
     { fail("malformed record or count mismatch") }
     END {
         if (bad) exit 2
