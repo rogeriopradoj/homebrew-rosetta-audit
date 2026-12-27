@@ -7,6 +7,9 @@
 - Check all five categories, confidence and functional fit independently.
   Each dimension must sum to the Intel main count. Require explicit
   launcher metadata for indirect hints. Never infer complete parity.
+- Compare the executive section with the summary-only view. Reconcile
+  review counts with Intel mains. Check zero denominators, incomplete
+  bundles, missing roots and option order. Preserve deep summary behavior.
 - Reconcile same-product, alternative and unverified counts with Intel
   mains. Compare the underlying inventory and exit status with the installed
   release. Keep private results outside Git.

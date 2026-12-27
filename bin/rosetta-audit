@@ -3,7 +3,7 @@ set -u
 export LC_ALL=C
 usage() {
     echo 'Usage: rosetta-audit [--quick | --deep] [--grouped | --summary] [--intel-only] [--intel-details] [--path DIR]...
-       rosetta-audit --research [--quick] [--intel-details] [--path DIR]...
+       rosetta-audit --research [--quick] [--summary | --intel-details] [--path DIR]...
        rosetta-audit [--deep | --quick] [--path DIR]... [--snapshot FILE] [--compare OLD]
        rosetta-audit --compare OLD NEW
        rosetta-audit --help | --version
@@ -14,7 +14,8 @@ usage() {
 Inspect main executables in /Applications and ~/Applications.
 --deep also reports Intel components in bundles and selected Library locations.
 --grouped shows one row per owner. --summary shows totals and gaps only.
-Both imply --deep. --summary excludes --intel-details.
+Both imply --deep except --research --summary, which summarizes Intel mains.
+--summary excludes --intel-details.
 Explicit paths replace defaults. Intel filtering preserves unknowns and totals.
 --intel-details adds version, executable and local installation clues for Intel rows.'
 }
@@ -41,7 +42,7 @@ while (($#)); do
         --quick) quick=1 ;;
         --deep) deep=1 ;;
         --grouped) deep=1; grouped=1 ;;
-        --summary) deep=1; summary=1 ;;
+        --summary) summary=1 ;;
         --intel-only) intel=1 ;;
         --intel-details) intel=1; details=1 ;;
         --snapshot|--compare)
@@ -67,6 +68,7 @@ while (($#)); do
     esac
     shift
 done
+if ((summary && !research)); then deep=1; fi
 (( research && (deep || tracking) )) && invalid
 (( (quick && deep) || (summary && (grouped || details)) )) && invalid
 [[ $OSTYPE == darwin* ]] || { echo 'Requires macOS' >&2; exit 2; }
@@ -629,8 +631,8 @@ research_app() {
                 'Local CBZ/CBR reading only. No HTML, download or connector parity established.' \
                 https://apps.apple.com/us/app/manga-viewer-cbz-cbr-reader/id1309007086 ;;
         com.apple.ScriptEditor.id.IRPF2022)
-            migration_lead Unverified none unknown 2026-12-27 'Tax-year launcher' \
-                'Check the exact filing year with Receita Federal. Launcher ID alone cannot verify compatibility.' \
+            migration_lead Unverified none unknown 2026-12-27 'IRPF 2022 (calendar year 2021)' \
+                'Receita lists MacOS and Multi packages for 2022. Verify Java and ARM support for this year specifically.' \
                 https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/download/pgd/dirpf ;;
         io.rave.desktop)
             migration_lead Built-in medium partial 2026-12-27 'FaceTime SharePlay' \
@@ -646,11 +648,11 @@ research_app() {
                 https://support.apple.com/en-ca/guide/mac-help/-mchlp1144/mac ;;
         com.logitech.LCC-Unstaller)
             migration_lead Unverified none unknown 2026-12-27 'Legacy LCC maintenance tool' \
-                'Options+ is not a verified uninstaller. Check vendor guidance for your model.' \
-                https://support.logi.com/hc/en-150/articles/360023384013-Uninstalling-my-M305-software-LCC ;;
+                'Review legacy drivers and device support separately. Options+ is not a verified LCC uninstaller.' \
+                https://support.logi.com/hc/en-001/articles/360056809354-What-will-happen-to-my-Logitech-Control-Center-LCC-software-or-support-devices-when-I-update-to-macOS-11 ;;
         com.lacunasoftware.webpki)
-            migration_lead Unverified none unknown 2026-12-27 'Web PKI integration' \
-                'Confirm ARM support for the native component, browser and token driver with the provider.' \
+            migration_lead Same-product high core 2026-12-27 'Web PKI (dedicated ARM64 installer since 2.15.0)' \
+                'Native macOS component documented 2026-06-16. Verify browser, signing portal and token driver separately.' \
                 https://docs.lacunasoftware.com/articles/web-pki/changelog ;;
         com.codeweavers.CrossOverHelper.?*)
             menu=$(plutil -extract CXOriginalMenuName raw -expect string "$plist" 2>/dev/null) || menu=''
@@ -660,7 +662,7 @@ research_app() {
                     https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-macos
             else
                 migration_lead Unverified none unknown 2026-12-27 'CrossOver launcher' \
-                    'Review the Windows program in its bottle separately. The launcher cannot establish a replacement.' \
+                    'Identify the Windows payload and required features separately. A launcher cannot confirm native macOS support.' \
                     https://support.codeweavers.com/en_US/crossover-mac-user-guide
             fi ;;
         com.microsoft.VSCode)
@@ -697,6 +699,25 @@ research_app() {
             else echo '  Unverified: no reviewed catalog entry for this bundle ID.'; fi
             migration_rating none unknown ;;
     esac
+}
+
+migration_summary() {
+    local mains=$((x86+legacy))
+    local leads=$((mains-unmatched)) coverage=n/a
+    if ((mains)); then
+        local tenths=$(((1000*leads+mains/2)/mains))
+        printf -v coverage '%d.%d%%' "$((tenths/10))" "$((tenths%10))"
+    fi
+    printf '\nMigration executive summary\n'
+    printf 'Applications: %d | Intel mains: %d | Unresolved mains: %d\n' "$total" "$mains" "$unknown"
+    printf 'Catalog coverage: %d/%d (%s) including partial and indirect leads\n' "$leads" "$mains" "$coverage"
+    printf 'Migration leads: same-product=%d alternatives=%d unverified=%d built-in=%d web=%d\n' "$same_product" "$alternatives" "$unmatched" "$builtin_count" "$web_count"
+    printf 'Confidence: high=%d medium=%d low=%d none=%d\n' "$lead_high" "$lead_medium" "$lead_low" "$lead_none"
+    printf 'Functional fit: core=%d partial=%d unknown=%d\n' "$fit_core" "$fit_partial" "$fit_unknown"
+    printf 'Review: same-product builds=%d | compare workflows=%d | verify indirect hints=%d | investigate gaps=%d\n' \
+        "$same_product" "$((alternatives+builtin_count+web_count-lead_low))" "$lead_low" "$unmatched"
+    if ((unknown || discovery_error)); then echo 'Partial coverage: unresolved mains and skipped roots are outside the Intel denominator.'; fi
+    if ((summary && mains)); then echo 'Run --research without --summary for individual checks and dated sources.'; fi
 }
 
 scan() {
@@ -753,6 +774,7 @@ scan() {
             i386) ((legacy++)) ;;
             script) ((scripts++)) ;;
             unknown) ((unknown++))
+                if ((research && summary)); then continue; fi
                 if ((grouped)); then printf '  Gap: %s\n' "$reason"
                 else printf 'unknown    %s (%s)\n' "$(display_path "$app")" "$reason"; fi
                 continue ;;
@@ -760,7 +782,9 @@ scan() {
         if (( ! intel )) || [[ $kind == intel || $kind == i386 ]]; then
             if ((!grouped && !summary)); then printf '%-10s %s\n' "$kind" "$(display_path "$app")"; fi
             if ((details)); then intel_details; fi
-            if ((research)); then research_app; fi
+            if ((research)); then
+                if ((summary)); then research_app >/dev/null; else research_app; fi
+            fi
         fi
     done
     if ((deep)); then
@@ -777,17 +801,13 @@ scan() {
         if ((unknown || limited || errors || discovery_error)); then
             echo 'Partial coverage: review gaps before drawing conclusions.'
         fi
-    else
+    elif ((!research)); then
         printf '\nIntel main executables: %d | Scripts: %d | Unresolved: %d\n' "$((x86+legacy))" "$scripts" "$unknown"
     fi
     if ((details)); then
         printf 'Installation clues: %d | Origin unverified: %d\n' "$((x86+legacy-unresolved))" "$unresolved"
     fi
-    if ((research)); then
-        printf 'Migration leads: same-product=%d alternatives=%d unverified=%d built-in=%d web=%d\n' "$same_product" "$alternatives" "$unmatched" "$builtin_count" "$web_count"
-        printf 'Confidence: high=%d medium=%d low=%d none=%d\n' "$lead_high" "$lead_medium" "$lead_low" "$lead_none"
-        printf 'Functional fit: core=%d partial=%d unknown=%d\n' "$fit_core" "$fit_partial" "$fit_unknown"
-    fi
+    if ((research)); then migration_summary; fi
     if ((!summary)); then echo "Total=$total arm64=$native universal=$universal intel=$x86 i386=$legacy script=$scripts unknown=$unknown"; fi
     if ((deep && !summary)); then
         echo "Deep candidates=$checked intel_components=$hits mixed_apps=$mixed unrecognized=$other errors=$errors limited=$limited"

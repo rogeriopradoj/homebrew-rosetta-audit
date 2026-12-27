@@ -478,20 +478,34 @@ check_scan 0 'unverified=1' --research --path "$tmp/Research/Console.app"
 mv "$helper/MacOS/Main" "$helper/MacOS/Menu Helper"
 plutil -replace CFBundleExecutable -string 'Menu Helper' "$helper/Info.plist"
 out=$("$cli" --research "${scope[@]}")
-[[ $out == *'same-product=0 alternatives=4 unverified=4 built-in=3 web=1'* ]]
-[[ $out == *'Confidence: high=1 medium=6 low=1 none=4'* ]]
-[[ $out == *'Functional fit: core=0 partial=8 unknown=4'* ]]
+[[ $out == *'same-product=1 alternatives=4 unverified=3 built-in=3 web=1'* ]]
+[[ $out == *'Confidence: high=2 medium=6 low=1 none=3'* ]]
+[[ $out == *'Functional fit: core=1 partial=8 unknown=3'* ]]
 [[ $(grep -Ec '^  Source reviewed [0-9]{4}-[0-9]{2}-[0-9]{2}: https://' <<< "$out") == 12 ]]
 [[ $(grep -Fc 'Alternative: PowerShell' <<< "$out") == 1 ]]
 [[ $out == *'Restore erases data.'* && $out == *'Web: Google Earth on web'* ]]
-[[ $out == *'Unverified: Web PKI integration'* && $out == *'Unverified: Legacy LCC maintenance tool'* ]]
+[[ $out == *'Same-product: Web PKI (dedicated ARM64 installer since 2.15.0)'* ]]
+[[ $out == *'Unverified: Legacy LCC maintenance tool'* && $out == *'Unverified: IRPF 2022'* ]]
+[[ $out == *'Unverified: CrossOver launcher'* ]]
+report=$("$cli" --summary --research "${scope[@]}")
+[[ $report == *'Catalog coverage: 9/12 (75.0%)'* ]]
+[[ $report == *'same-product builds=1 | compare workflows=7 | verify indirect hints=1 | investigate gaps=3'* ]]
+[[ $report != *'.app'* && $report != *'https://'* && $report != *'Deep candidates'* ]]
+diff -u <(sed -n "/^Migration executive summary/,/^Review:/p" <<< "$out") <(sed -n "/^Migration executive summary/,/^Review:/p" <<< "$report")
 plutil -replace CXOriginalMenuName -string 'powershell-extra' "$helper/Info.plist"
 check_scan 0 'Confidence: none | Functional fit: unknown' --research --path "$tmp/Research/Console.app"
 check_scan 0 'unverified=1' --research --path "$tmp/Legacy.app"
 check_scan 1 'unknown=1' --research --path "$tmp/Incomplete.app"
 check_scan 0 'same-product=0 alternatives=0 unverified=0' --research --path "$tmp/Empty"
 check_scan 2 Usage --research --deep
-check_scan 2 Usage --research --summary
+check_scan 0 'Catalog coverage: 0/0 (n/a)' --research --summary --path "$tmp/Empty"
+check_scan 0 'Catalog coverage: 0/1 (0.0%)' --research --quick --summary --path "$tmp/Legacy.app"
+check_scan 1 'Partial coverage' --research --summary --path "$tmp/Incomplete.app"
+check_scan 1 'Unresolved mains: 1' --research --summary --path "$tmp/Incomplete.app"
+check_scan 1 'Partial coverage' --research --summary --path "$tmp/missing"
+check_scan 2 Usage --research --summary --deep
+check_scan 2 Usage --summary --intel-details --research
+check_scan 2 Usage --research --grouped
 check_scan 2 Usage --research --compare "$before" "$after"
 check_scan 2 Usage --research --snapshot "$tmp/forbidden"
 [[ ! -e $tmp/forbidden && ! -e $tmp/ran ]]
