@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.0 — Runtime Observations
+
+- Observe visible processes for the current user on Apple silicon with
+  `--running`. The default reads only flags. Use `--grouped` to distinguish
+  translated main executables, helpers and unresolved roles by application.
+- Repeat readings with `--samples` and `--interval`. Count distinct
+  instances by PID and start time. Use `--summary` for aggregate results.
+- Add `--correlate` to match observations against one deep application
+  inventory by exact path. A translated helper alone does not establish
+  main translation. Gaps between readings can hide activity.
+- Export runtime results to JSON and Markdown from the same window.
+  Runtime schema v2 omits PIDs, process start times and full paths.
+  App basenames require `--include-names`. Existing schema v1 reports
+  and private RA1 snapshots retain their formats.
+- Report incomplete coverage with exit 1. If no usable sample is available,
+  no runtime export is written.
+
 ## 0.5.0 — JSON and Markdown Reports
 
 - Export quick, deep and migration research scans with `--json FILE`

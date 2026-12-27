@@ -45,7 +45,7 @@ bundle Script
 printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" > "$exe"
 chmod +x "$exe"
 ln -s "$tmp" "$tmp/loop"
-[[ $($cli --version) == 'rosetta-audit 0.6.0-dev' ]]
+[[ $($cli --version) == 'rosetta-audit 0.6.0' ]]
 $cli --help | grep -q Usage
 # Replace the process probes and clock delay in a disposable CLI copy.
 # shellcheck disable=SC2016

@@ -9,7 +9,7 @@
   for Intel mains with dated publisher links and explicit coverage gaps.
 - 0.5.0 — JSON and Markdown reports for quick, deep, migration research
   and snapshot comparisons. JSON Schema v1 defines the export contract.
-- 0.6.0 (in development) — Runtime observations:
+- 0.6.0 — Runtime observations:
   opt-in `--running` for current-user translation flags and optional
   executable and enclosing app names. Keep static findings separate.
   Group translated processes by enclosing app, distinguish main and
@@ -33,7 +33,7 @@ with the private build and retain the exact compressed file.
 ```sh
 /bin/bash scripts/test_reports.sh
 /bin/bash scripts/package.sh
-/bin/bash scripts/test_reports.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.6.0-dev/bin/rosetta-audit"
+/bin/bash scripts/test_reports.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.6.0/bin/rosetta-audit"
 ```
 
 Tag the recorded source commit. A later formula-only commit changes the

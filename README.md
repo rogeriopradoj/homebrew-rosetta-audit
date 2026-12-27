@@ -23,7 +23,7 @@ bin/rosetta-audit --help
 bin/rosetta-audit --version
 ```
 
-### Running processes (0.6.0 development checkout)
+### Running processes (0.6.0 or later)
 
 ```sh
 bin/rosetta-audit --running
@@ -116,7 +116,7 @@ review flags and static scan gaps produce exit 1. A missing match can
 also reflect path aliases, a process that already exited, or a file
 excluded by deep scan rules. It cannot establish inactivity or safe removal.
 
-### Runtime exports (0.6.0 development checkout)
+### Runtime exports (0.6.0 or later)
 
 ```sh
 bin/rosetta-audit --running --json -
@@ -444,7 +444,7 @@ Contents, the scanner reads the WrappedBundle link text and accepts
 only a direct Wrapper/Name.app folder. It reads the inner Info.plist
 and executable directly, rejecting linked directories or files.
 The outer app counts once. The scanner never launches apps or installs
-tools. Only `--snapshot` persists an inventory.
+tools. Use `--snapshot` for an RA1 inventory and explicit exports for reports.
 The header shows ARM64 hardware support, the process environment,
 the sysctl translation flag (1 means translated) and brew on PATH.
 Restricted environments may report unknown.

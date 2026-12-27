@@ -1,6 +1,6 @@
 # Rosetta Audit — Research
 
-Version 0.6.0-dev · 2026-12-27T08:07:14Z · View: intel
+Version 0.6.0 · 2026-12-27T08:07:14Z · View: intel
 
 **Applications: 1** · **Intel mains: 1** · **Catalog coverage: 1/1 (100.0%)**
 

@@ -1,6 +1,6 @@
 # Rosetta Audit — Correlate
 
-Version 0.6.0-dev · 2026-12-27T17:46:16Z · View: grouped
+Version 0.6.0 · 2026-12-27T17:46:16Z · View: grouped
 
 **Usable samples: 3/3** · **Distinct translated instances: 4**
 

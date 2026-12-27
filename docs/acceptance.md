@@ -1,4 +1,4 @@
-# 0.6.0-dev acceptance gates
+# 0.6.0 acceptance gates
 
 ## Runtime observation
 

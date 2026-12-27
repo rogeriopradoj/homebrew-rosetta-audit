@@ -38,16 +38,19 @@ jobs:
           ruby-version: '3.4'
       - name: Prepare the CI-only JSON Schema validator
         run: gem install json_schemer --version 2.5.0 --no-document
-      - name: Validate source reports and JSON Schema (required)
+      - name: Validate source reports and JSON schemas v1 and v2
         run: /bin/bash scripts/test_reports.sh
       - name: Test the release archive without installing
         shell: bash
         run: |
           /bin/bash scripts/package.sh
-          base="dist/$(git rev-parse HEAD)/rosetta-audit-0.6.0-dev"
+          base="dist/$(git rev-parse HEAD)/rosetta-audit-0.6.0"
           test -s "$base.tar.gz"
+          test "$(cat "$(dirname "$base")/source-commit")" = "$(git rev-parse HEAD)"
           /bin/bash scripts/check_sources.sh "$base/bin/rosetta-audit"
           diff -r docs "$base/docs"
           /bin/bash scripts/test_reports.sh "$base/bin/rosetta-audit"
-      - name: Check Homebrew formula syntax
-        run: /usr/bin/ruby -c Formula/rosetta-audit.rb
+      - name: Check Ruby syntax
+        run: |
+          /usr/bin/ruby -c tests/validate_schema.rb
+          /usr/bin/ruby -c Formula/rosetta-audit.rb

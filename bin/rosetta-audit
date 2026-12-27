@@ -1,7 +1,7 @@
 #!/bin/bash
 set -u
 export LC_ALL=C
-release=0.6.0-dev
+release=0.6.0
 usage() {
     echo 'Usage: rosetta-audit [--quick | --deep] [--grouped | --summary] [--intel-only] [--intel-details] [--path DIR]...
        rosetta-audit --research [--quick] [--summary | --intel-details] [--path DIR]...
@@ -11,11 +11,12 @@ usage() {
        rosetta-audit --running [--grouped] [--include-names | --summary] [--samples N] [--interval SEC]
        rosetta-audit --running --correlate [--path DIR]... [--include-names | --summary] [--samples N] [--interval SEC]
        rosetta-audit --help | --version
---running defaults to one sample. Use --samples 2-3600 with a 1-3600 second interval (default 1).
+--running defaults to one sample. Use --samples 1-3600. For repeated readings,
+--interval sets the pause in seconds (1-3600, default 1).
 Runtime modes accept --json and --markdown. Runtime JSON uses schema v2.
 --running --summary shows aggregate app and role coverage without names.
 --running reads current user flags. Add --grouped for app and role coverage.
---correlate joins one process sample to a deep app scan by exact path.
+--correlate matches the sampling window to one deep app scan by exact path.
 --running --include-names implies grouping and displays basenames.
 Use - for one output on stdout. Exports omit names and links by default.
 --include-names adds basenames and research references. Use new private files.
@@ -26,7 +27,7 @@ Use - for one output on stdout. Exports omit names and links by default.
 Inspect main executables in /Applications and ~/Applications.
 --deep also reports Intel components in bundles and selected Library locations.
 --grouped shows one row per owner. --summary shows totals and gaps only.
-Both imply --deep except --research --summary, which summarizes Intel mains.
+For static scans both imply --deep except --research --summary, which summarizes Intel mains.
 --summary excludes --intel-details.
 Explicit paths replace defaults. Intel filtering preserves unknowns and totals.
 --intel-details adds version, executable and local installation clues for Intel rows.'
