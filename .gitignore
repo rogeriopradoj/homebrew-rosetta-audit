@@ -7,3 +7,5 @@ CONTEXTO*
 private/
 reports/
 /dist/
+*.ra1
+.rosetta-audit.*

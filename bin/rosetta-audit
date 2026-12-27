@@ -3,7 +3,10 @@ set -u
 export LC_ALL=C
 usage() {
     echo 'Usage: rosetta-audit [--quick | --deep] [--grouped | --summary] [--intel-only] [--intel-details] [--path DIR]...
+       rosetta-audit [--deep | --quick] [--path DIR]... [--snapshot FILE] [--compare OLD]
+       rosetta-audit --compare OLD NEW
        rosetta-audit --help | --version
+Snapshots default to deep mode. Use the same scope when comparing.
 Inspect main executables in /Applications and ~/Applications.
 --deep also reports Intel components in bundles and selected Library locations.
 --grouped shows one row per owner. --summary shows totals and gaps only.
@@ -21,6 +24,10 @@ quick=0
 grouped=0
 summary=0
 roots=()
+snapshot=''
+baseline=''
+second=''
+tracking=0
 while (($#)); do
     case $1 in
         --help|-h) [[ $OPT == "$1" ]] || invalid; usage; exit ;;
@@ -31,6 +38,18 @@ while (($#)); do
         --summary) deep=1; summary=1 ;;
         --intel-only) intel=1 ;;
         --intel-details) intel=1; details=1 ;;
+        --snapshot|--compare)
+            if (($# < 2)) || [[ -z $2 || $2 == -* ]]; then invalid; fi
+            if [[ $1 == --snapshot ]]; then
+                [[ -z $snapshot ]] || invalid
+                snapshot=$2
+            else
+                [[ -z $baseline ]] || invalid
+                baseline=$2
+                if (($# >= 3)) && [[ $3 != -* ]]; then second=$3; shift; fi
+            fi
+            tracking=1
+            shift ;;
         --path)
             if (($# < 2)) || [[ -z $2 || $2 == -* ]]; then invalid; fi
             case $2 in
@@ -47,6 +66,113 @@ done
 if ((details)) && [[ -n ${ROSETTA_AUDIT_CASKROOM-} ]]; then
     [[ $ROSETTA_AUDIT_CASKROOM == /* && ${ROSETTA_AUDIT_CASKROOM##*/} == Caskroom ]] ||
         { echo 'Expected an absolute path ending in /Caskroom' >&2; exit 2; }
+fi
+# Versioned TSV. Fields are escaped by Bash and never evaluated as shell input.
+record() {
+    # Format strings are constants supplied by the recorder.
+    # shellcheck disable=SC2059
+    printf "$@" >&3 || exit 2
+}
+
+snapshot_app() {
+    local id='' version=''
+    if [[ -n $plist && ! -L $plist && -f $plist && -r $plist ]]; then
+        id=$(plutil -extract CFBundleIdentifier raw -expect string "$plist" 2>/dev/null) || id=''
+        version=$(plutil -extract CFBundleShortVersionString raw "$plist" 2>/dev/null) || version=''
+        if [[ -z $version ]]; then version=$(plutil -extract CFBundleVersion raw "$plist" 2>/dev/null) || version=''; fi
+    fi
+    record 'A\t%q\t%s\t%q\t%q\n' "$app" "$kind" "$id" "$version"
+}
+
+compare_files() {
+    awk -F '\t' '
+    function fail(msg) { print "Snapshot error: " msg > "/dev/stderr"; bad=1; exit 2 }
+    function change(label,key,old,new) {
+        print label, key, old, "->", new
+        changes++
+    }
+    FNR==1 { n++; if ($1!="RA1" || NF!=3 || $2 !~ /^(quick|deep)$/) fail("invalid header")
+             mode[n]=$2; next }
+    ended[n] || /[\001-\010\013-\037\177]/ { fail("invalid record") }
+    $1=="R" && NF==2 { scope[n]=scope[n] FS $2; next }
+    $1=="A" && NF==5 {
+        if ((n,$2) in arch) fail("duplicate app or overlapping roots")
+        apps[n,++ac[n]]=$2; arch[n,$2]=$3; ids[n,$2]=$4; ver[n,$2]=$5
+        if ($4!="\047\047") { seen[n,$4]++; byid[n,$4]=$2 }
+        next
+    }
+    $1=="C" && NF==4 {
+        k=$2 FS $3
+        if ((n,k) in kind) fail("duplicate component or overlapping roots")
+        files[n,++cc[n]]=k; kind[n,k]=$4
+        if ($4=="intel" || $4=="i386") intelCount[n]++
+        next
+    }
+    $1=="END" && NF==4 && $2~/^[01]$/ && $3==ac[n]+0 && $4==cc[n]+0 { ended[n]=1; partial+=$2; next }
+    { fail("malformed record or count mismatch") }
+    END {
+        if (bad) exit 2
+        if (n!=2 || !ended[1] || !ended[2] || !scope[1] || !scope[2]) fail("incomplete snapshot")
+        if (scope[1]!=scope[2] || mode[1]!=mode[2]) fail("scope or mode mismatch")
+        if (partial) print "Partial coverage: missing entries do not prove removal."
+        for (i=1;i<=ac[1];i++) {
+            a=apps[1,i]; b=a; id=ids[1,a]
+            if (!((2,a) in arch) && seen[1,id]==1 && seen[2,id]==1 && !((1,byid[2,id]) in arch)) {
+                b=byid[2,id]; moved[a]=b; print "Moved app",a,"->",b; moves++
+            }
+            if (!((2,b) in arch)) { print "Missing app",a; missing++; continue }
+            used[b]=1
+            if (arch[1,a]!=arch[2,b]) change("Architecture",b,arch[1,a],arch[2,b])
+            if ("v" ver[1,a]!="v" ver[2,b]) change("Version",b,ver[1,a],ver[2,b])
+            if (ids[1,a]!=ids[2,b]) change("Bundle ID",b,ids[1,a],ids[2,b])
+        }
+        for (i=1;i<=ac[2];i++) {
+            a=apps[2,i]; if (!(a in used)) { print "Added app",a; added++ }
+        }
+        for (i=1;i<=cc[1];i++) {
+            k=files[1,i]; split(k,p,FS); j=k
+            if (p[1] in moved) j=moved[p[1]] FS p[2]
+            if (!((2,j) in kind)) { print "Missing component",k,kind[1,k]; lost++; continue }
+            matched[j]=1
+            if (kind[1,k]!=kind[2,j]) change("Component",j,kind[1,k],kind[2,j])
+        }
+        for (i=1;i<=cc[2];i++) {
+            k=files[2,i]; if (!(k in matched)) { print "Added component",k,kind[2,k]; gained++ }
+        }
+        printf "Apps added=%d missing=%d moved=%d | Components added=%d missing=%d | Changed fields=%d\n",added,missing,moves,gained,lost,changes
+        if (mode[1]=="deep") printf "Intel components: %d -> %d (net %+d)\n",intelCount[1],intelCount[2],intelCount[2]-intelCount[1]
+        if (partial) exit 1
+    }' "$1" "$2"
+}
+
+if ((tracking)); then
+    if [[ -n $second ]] && ((quick || deep || intel || ${#roots[@]})); then invalid; fi
+    if [[ -n $second && -n $snapshot ]]; then invalid; fi
+    for input in "$baseline" "$second"; do
+        [[ -n $input ]] || continue
+        [[ ! -L $input && -f $input && -r $input ]] || { echo 'Invalid snapshot input' >&2; exit 2; }
+    done
+    if [[ $baseline != /* && -n $baseline ]]; then baseline=$PWD/$baseline; fi
+    if [[ -n $second ]]; then
+        if [[ $second != /* ]]; then second=$PWD/$second; fi
+        PATH=/usr/bin:/bin:/usr/sbin:/sbin
+        compare_files "$baseline" "$second"
+        exit $?
+    fi
+    if ((!quick)); then deep=1; fi
+    if ((deep && !grouped && !details)); then summary=1; fi
+    umask 077
+    if [[ -n $snapshot ]]; then
+        if [[ $snapshot != /* ]]; then snapshot=$PWD/$snapshot; fi
+        [[ ! -e $snapshot && ! -L $snapshot ]] || { echo 'Destination already exists' >&2; exit 2; }
+        workdir=${snapshot%/*}
+    else
+        workdir=${TMPDIR:-/tmp}
+    fi
+    tmpfile=$(/usr/bin/mktemp "$workdir/.rosetta-audit.XXXXXXXX") || exit 2
+    trap '/bin/rm -f "$tmpfile"' EXIT
+    trap 'exit 2' HUP INT TERM
+    exec 3>"$tmpfile" || exit 2
 fi
 brew=$(type -P brew || echo 'not found on PATH')
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
@@ -69,6 +195,7 @@ fi
 inspect() {
     local base_dir='' base=$1/Contents target inner
     binary=''
+    plist=''
     kind=unknown
     reason='missing or linked bundle metadata'
     [[ ! -L $base ]] || return
@@ -202,12 +329,14 @@ display_text() {
 }
 
 installed_records() {
-    if [[ -n ${ROSETTA_AUDIT_CASKROOM-} ]]; then
-        "$1" "$ROSETTA_AUDIT_CASKROOM"
-    else
-        "$1" /opt/homebrew/Caskroom
-        "$1" /usr/local/Caskroom
-    fi
+    local room rooms=(/opt/homebrew/Caskroom /usr/local/Caskroom)
+    if [[ -n ${ROSETTA_AUDIT_CASKROOM-} ]]; then rooms=("$ROSETTA_AUDIT_CASKROOM"); fi
+    for room in "${rooms[@]}"; do
+        case $1 in
+            cask_links) cask_links "$room" ;;
+            cask_packages) cask_packages "$room" ;;
+        esac
+    done
 }
 
 intel_details() {
@@ -338,6 +467,13 @@ components() {
         else
             classify "$item"
         fi
+        if ((tracking)); then
+            local signature=$kind
+            if [[ $kind == unknown ]]; then
+                if [[ $reason == 'unrecognized format' ]]; then signature=$format; else signature=error; fi
+            fi
+            record 'C\t%q\t%q\t%s\n' "$owner" "${item#"$owner"/}" "$signature"
+        fi
         case $kind in
             unknown)
                 if [[ $reason == 'unrecognized format' ]]; then
@@ -436,6 +572,7 @@ scan() {
         ((total++))
         if ((total % 100 == 0)); then echo "Scanning bundle $total..." >&2; fi
         inspect "$app"
+        if ((tracking)); then snapshot_app; fi
         if ((deep && !limited)); then
             components "$app" "$binary" "main=$kind"
         elif ((grouped)) && [[ $intel == 0 || $kind == intel || $kind == i386 || $kind == unknown ]]; then
@@ -484,6 +621,9 @@ scan() {
         echo "Formats arm_capable=$arm_capable scripts=$component_scripts pe_dos=$pe_dos elf=$elf media=$media text=$texts metadata=$metadata_files archives=$archives bytecode=$bytecode"
         echo "Unrecognized opaque=$opaque unsupported_macho=$unsupported other=$unclassified"
     fi
+    if ((tracking)); then
+        record 'END\t%d\t%d\t%d\n' "$((unknown || errors || limited || discovery_error))" "$total" "$checked"
+    fi
     ((unknown == 0 && errors == 0 && limited == 0 && discovery_error == 0))
 }
 
@@ -522,4 +662,27 @@ else
     echo 'Main executables only. Architecture does not establish Rosetta use or compatibility.'
 fi
 set -o pipefail
-discover | scan || { echo 'Partial audit: review errors and unknowns.' >&2; exit 1; }
+if ((tracking)); then
+    mode=quick
+    if ((deep)); then mode=deep; fi
+    record 'RA1\t%s\t%s\n' "$mode" "$(date -u +%FT%TZ)"
+    for root in "${roots[@]}"; do record 'R\t%q\n' "$root"; done
+fi
+rc=0
+discover | scan || rc=$?
+if ((tracking)); then
+    exec 3>&-
+    ((rc < 2)) || exit 2
+    compare_files "$tmpfile" "$tmpfile" >/dev/null || [[ $? == 1 ]] || exit 2
+    if [[ -n $baseline ]]; then
+        compare_files "$baseline" "$tmpfile" || rc=$?
+        ((rc < 2)) || exit 2
+    fi
+    if [[ -n $snapshot ]]; then
+        if [[ -e $snapshot || -L $snapshot ]]; then exit 2; fi
+        ln -h "$tmpfile" "$snapshot" || exit 2
+        echo 'Private snapshot saved.' >&2
+    fi
+fi
+if ((rc == 1)); then echo 'Partial audit: review errors and unknowns.' >&2; fi
+exit "$rc"

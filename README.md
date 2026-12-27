@@ -23,6 +23,37 @@ bin/rosetta-audit --help
 bin/rosetta-audit --version
 ```
 
+### Private snapshots (unreleased, from source)
+
+Choose an existing private directory outside your checkout. Each destination
+must be new. These examples use the default deep scan.
+
+```sh
+dir="$HOME/Library/Application Support/rosetta-audit/snapshots"
+bin/rosetta-audit --snapshot "$dir/before.ra1"
+bin/rosetta-audit --compare "$dir/before.ra1"
+bin/rosetta-audit --compare "$dir/before.ra1" --snapshot "$dir/after.ra1"
+bin/rosetta-audit --compare "$dir/before.ra1" "$dir/after.ra1"
+```
+
+One input compares against a fresh scan. Two inputs compare saved files
+offline, oldest first. For a fresh scan repeat the original mode and paths
+in the same order. Use `--quick` for applications only. Output filters
+do not narrow the inventory.
+
+RA1 files are private **plaintext** (0600). They contain UTC time, escaped
+paths, bundle IDs, versions, architectures and deep candidate classifications.
+Keep files and diff output out of public issues and Git. The scanner never
+executes snapshot contents. Live comparisons discard their temporary inventory
+unless you request a new snapshot.
+
+Applications match by path, then by unique bundle ID for moves. Components
+match by owner and relative path, including non-code candidates. Changed
+fields count individual differences. Missing entries alone cannot establish
+an uninstall. Exit 0 includes successful comparisons with differences.
+Exit 1 preserves partial coverage, including in saved snapshots. Exit 2
+indicates invalid input, incompatible scope or a snapshot failure.
+
 ### Deep scan (requires 0.2.0 or later)
 
 ```sh
