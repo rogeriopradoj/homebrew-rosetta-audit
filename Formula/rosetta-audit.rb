@@ -1,19 +1,23 @@
 class RosettaAudit < Formula
   desc "Inspect macOS apps, helpers, plugins and drivers for Intel-only binaries"
   homepage "https://github.com/rogeriopradoj/homebrew-rosetta-audit"
-  url "https://github.com/rogeriopradoj/homebrew-rosetta-audit/releases/download/v0.5.0/rosetta-audit-0.5.0.tar.gz"
-  sha256 "e1083c64d79773e833800e9c4d1382c5d6fb72f6100048801636c16c25302743"
+  url "https://github.com/rogeriopradoj/homebrew-rosetta-audit/releases/download/v0.6.0/rosetta-audit-0.6.0.tar.gz"
+  sha256 "c633f2717a57d5b09bded74f3a20694f08919b2cafe09271c720a32cc5e32680"
   license "MIT"
 
   depends_on :macos
 
   def install
     bin.install "bin/rosetta-audit"
-    pkgshare.install "docs/report.schema.json"
+    pkgshare.install "docs/report.schema.json", "docs/runtime.schema.json"
   end
 
   test do
     assert_equal "rosetta-audit #{version}", shell_output("#{bin}/rosetta-audit --version").strip
+    assert_match "--running --correlate", shell_output("#{bin}/rosetta-audit --help")
+    runtime = JSON.parse((pkgshare/"runtime.schema.json").read)
+    assert_equal 2, runtime.dig("properties", "schema_version", "const")
+    assert_equal %w[running correlate], runtime.dig("properties", "mode", "enum")
     contents = testpath/"Example.app/Contents"
     (contents/"MacOS").mkpath
     (contents/"Info.plist").write <<~PLIST
