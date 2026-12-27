@@ -3,9 +3,11 @@ set -u
 export LC_ALL=C
 usage() {
     echo 'Usage: rosetta-audit [--quick | --deep] [--grouped | --summary] [--intel-only] [--intel-details] [--path DIR]...
+       rosetta-audit --research [--quick] [--intel-details] [--path DIR]...
        rosetta-audit [--deep | --quick] [--path DIR]... [--snapshot FILE] [--compare OLD]
        rosetta-audit --compare OLD NEW
        rosetta-audit --help | --version
+--research shows dated offline migration leads for Intel app mains only.
 --snapshot writes a new private plaintext file. Default mode is deep.
 --compare OLD scans the same scope again. Repeat any --path and --quick options.
 --compare OLD NEW compares two saved inventories without a scan.
@@ -20,6 +22,7 @@ invalid() { usage >&2; exit 2; }
 case ${1-} in --version|--help|-h) (($# == 1)) || invalid ;; esac
 OPT=${1-}
 intel=0
+research=0
 details=0
 deep=0
 quick=0
@@ -33,7 +36,8 @@ tracking=0
 while (($#)); do
     case $1 in
         --help|-h) [[ $OPT == "$1" ]] || invalid; usage; exit ;;
-        --version) [[ $OPT == "$1" ]] || invalid; echo 'rosetta-audit 0.3.0'; exit ;;
+        --version) [[ $OPT == "$1" ]] || invalid; echo 'rosetta-audit 0.4.0-dev'; exit ;;
+        --research) research=1; intel=1 ;;
         --quick) quick=1 ;;
         --deep) deep=1 ;;
         --grouped) deep=1; grouped=1 ;;
@@ -63,6 +67,7 @@ while (($#)); do
     esac
     shift
 done
+(( research && (deep || tracking) )) && invalid
 (( (quick && deep) || (summary && (grouped || details)) )) && invalid
 [[ $OSTYPE == darwin* ]] || { echo 'Requires macOS' >&2; exit 2; }
 if ((details)) && [[ -n ${ROSETTA_AUDIT_CASKROOM-} ]]; then
@@ -576,7 +581,61 @@ group_row() {
     printf '%-12s %7s %6s %6s %6s  %s\n' "${2#main=}" "$3" "$4" "$5" "$6" "$(display_path "$1")"
 }
 
+# Fixed publisher links only. Bundle metadata selects a record, never a URL.
+# Review dates refer to the cited evidence, independent of the scan clock.
+migration_lead() {
+    local category=$1 reviewed=$2 candidate=$3 note=$4 url=$5
+    case $category in
+        Same-product) ((same_product++)) ;;
+        Alternative) ((alternatives++)) ;;
+    esac
+    printf '  %s: %s\n  Check: %s\n  Source reviewed %s: %s\n' "$category" "$candidate" "$note" "$reviewed" "$url"
+}
+
+research_app() {
+    local id
+    id=$(plutil -extract CFBundleIdentifier raw -expect string "$plist" 2>/dev/null) || id=''
+    case "$id" in
+        com.microsoft.VSCode)
+            migration_lead Same-product 2026-12-27 'Visual Studio Code (Apple Silicon or Universal)' \
+                'Stable support since 1.54. Check native extensions separately.' \
+                https://code.visualstudio.com/updates/v1_54 ;;
+        com.jetpackduba.gitnuro|com.github.Murmele.Gittyup)
+            migration_lead Alternative 2026-12-27 'GitHub Desktop (Apple Silicon)' \
+                'Compare Git hosting, authentication and advanced operations.' \
+                https://desktop.github.com/download/ ;;
+        org.openemu.OpenEmu)
+            migration_lead Alternative 2026-12-27 'RetroArch (Universal)' \
+                'Verify core availability and save compatibility before migrating.' \
+                https://docs.libretro.com/guides/install-macos/ ;;
+        com.mojang.minecraftlauncher)
+            migration_lead Alternative 2026-12-27 'Prism Launcher (Universal)' \
+                'Check macOS requirements, Java edition, account and mod support.' \
+                https://prismlauncher.org/download/macos/ ;;
+        de.clipgrab.ClipGrab)
+            migration_lead Alternative 2026-12-27 'yt-dlp (Universal macOS CLI)' \
+                'Command-line workflow. Verify format and conversion dependencies.' \
+                https://github.com/yt-dlp/yt-dlp/blob/master/README.md#release-files ;;
+        com.amazon.SendToKindle|com.amazon.UsbFileManager)
+            migration_lead Alternative 2026-12-27 'calibre (Apple Silicon since 6.0)' \
+                'Local ebook management only. Verify device, USB and DRM support separately.' \
+                https://calibre-ebook.com/new-in/fifteen ;;
+        'com.Logitech.Control Center.LCC Connection Utility'|com.logitech.unifying.assistant)
+            migration_lead Alternative 2026-12-27 'Logi Options+ (Apple Silicon since 0.90)' \
+                'Verify device and receiver support. Pairing utilities can differ.' \
+                https://support.logi.com/hc/en-gb/articles/4423004483095-Does-Options-have-native-support-for-Apple-silicon-M1-computers ;;
+        *)
+            ((unmatched++))
+            if [[ -z $id ]]; then echo '  Unverified: missing or unreadable bundle ID.'
+            else echo '  Unverified: no reviewed catalog entry for this bundle ID.'; fi ;;
+    esac
+}
+
 scan() {
+    local same_product=0 alternatives=0 unmatched=0
+    if ((research)); then
+        echo 'Migration research (offline) | Exact bundle IDs. Verify current builds and feature parity with the publisher.'
+    fi
     local with_hits=0 standalone=0 standalone_hits=0 discovery_error=0
     local high=0 medium=0 low=0
     local format pe_dos=0 elf=0 media=0 archives=0 bytecode=0 texts=0 metadata_files=0
@@ -631,6 +690,7 @@ scan() {
         if (( ! intel )) || [[ $kind == intel || $kind == i386 ]]; then
             if ((!grouped && !summary)); then printf '%-10s %s\n' "$kind" "$(display_path "$app")"; fi
             if ((details)); then intel_details; fi
+            if ((research)); then research_app; fi
         fi
     done
     if ((deep)); then
@@ -652,6 +712,9 @@ scan() {
     fi
     if ((details)); then
         printf 'Installation clues: %d | Origin unverified: %d\n' "$((x86+legacy-unresolved))" "$unresolved"
+    fi
+    if ((research)); then
+        printf 'Migration leads: same-product=%d alternatives=%d unverified=%d\n' "$same_product" "$alternatives" "$unmatched"
     fi
     if ((!summary)); then echo "Total=$total arm64=$native universal=$universal intel=$x86 i386=$legacy script=$scripts unknown=$unknown"; fi
     if ((deep && !summary)); then

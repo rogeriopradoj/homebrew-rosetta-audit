@@ -45,7 +45,7 @@ bundle Script
 printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" > "$exe"
 chmod +x "$exe"
 ln -s "$tmp" "$tmp/loop"
-[[ $($cli --version) == 'rosetta-audit 0.3.0' ]]
+[[ $($cli --version) == 'rosetta-audit 0.4.0-dev' ]]
 $cli --help | grep -q Usage
 out=$($cli --quick --path "$tmp")
 echo "$out"
@@ -411,4 +411,39 @@ Standalone: /Examples/Audio.driver
   Intel components: 0 -> 0 (net +0)
   ~ Plugin: arm64 -> universal'
 diff -u <(echo "$expected") <(echo "$out")
+
+# Synthetic bundles only. Match identifiers even after a rename, never filenames.
+mkdir "$tmp/Research"
+research_bundle() {
+    bundle "$1"
+    thin "$2" > "$exe"
+    if [[ -n $3 ]]; then
+        plutil -insert CFBundleIdentifier -string "$3" "$base/Info.plist"
+    fi
+    mv "$tmp/$1.app" "$tmp/Research/"
+}
+research_bundle Renamed '\007' com.microsoft.VSCode
+research_bundle Player '\007' org.openemu.OpenEmu
+research_bundle OpenEmu '\007' org.openemu.OpenEmu.fake
+research_bundle Anonymous '\007' ''
+research_bundle Native '\014' com.microsoft.VSCode
+research_bundle Launcher '\007' "https://example.invalid/\$(touch '$tmp/ran')"
+scope=(--path "$tmp/Research")
+out=$("$cli" --quick --research "${scope[@]}")
+[[ $out == *'same-product=1 alternatives=1 unverified=3'* ]]
+[[ $out == *'Same-product: Visual Studio Code'* && $out == *'Alternative: RetroArch'* ]]
+[[ $out == *'missing or unreadable bundle ID'* && $out != *Native.app* && $out != *example.invalid* ]]
+[[ $(grep -Ec '^  Source reviewed [0-9]{4}-[0-9]{2}-[0-9]{2}: https://' <<< "$out") == 2 ]]
+[[ $out == *'https://docs.libretro.com/guides/install-macos/'* ]]
+plain=$("$cli" --intel-only "${scope[@]}")
+[[ $plain != *'Source reviewed'* && $plain != *'Migration leads'* ]]
+[[ ${out##*Total=} == "${plain##*Total=}" ]]
+check_scan 0 'unverified=1' --research --path "$tmp/Legacy.app"
+check_scan 1 'unknown=1' --research --path "$tmp/Incomplete.app"
+check_scan 0 'same-product=0 alternatives=0 unverified=0' --research --path "$tmp/Empty"
+check_scan 2 Usage --research --deep
+check_scan 2 Usage --research --summary
+check_scan 2 Usage --research --compare "$before" "$after"
+check_scan 2 Usage --research --snapshot "$tmp/forbidden"
+[[ ! -e $tmp/forbidden && ! -e $tmp/ran ]]
 echo PASS

@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source_commit=$(git rev-parse HEAD)
 build="dist/$source_commit"
-name=rosetta-audit-0.3.0
+name=rosetta-audit-0.4.0-dev
 mkdir -p dist
 mkdir "$build"
 printf '%s\n' "$source_commit" > "$build/source-commit"
@@ -13,5 +13,5 @@ tar -xzf "$build/$name.tar.gz" -C "$build"
 cli="$build/$name/bin/rosetta-audit"
 test -x "$cli"
 cmp bin/rosetta-audit "$cli"
-[[ $("$cli" --version) == 'rosetta-audit 0.3.0' ]]
+[[ $("$cli" --version) == 'rosetta-audit 0.4.0-dev' ]]
 shasum -a 256 "$build/$name.tar.gz"

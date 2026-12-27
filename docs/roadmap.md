@@ -5,7 +5,8 @@
   standalone drivers and plugins, and report deep scan limits.
 - 0.3.0 — Private Snapshots & Comparison. Save local RA1 inventories,
   compare by owner and show Intel count changes.
-- 0.4.0 — Offer opt-in migration research with dated sources.
+- 0.4.0 — Migration Research (in development). Opt-in offline lookup
+  for Intel mains with dated publisher links and explicit coverage gaps.
 - 0.5.0 — Add JSON and Markdown reports.
 - Future work (unscheduled) — Investigate observed per-app translation
   separately from static architecture evidence.
@@ -20,7 +21,7 @@ with the private build and retain the exact compressed file.
 
 ```sh
 /bin/bash scripts/package.sh
-/bin/bash tests/test_audit.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.3.0/bin/rosetta-audit"
+/bin/bash tests/test_audit.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.4.0-dev/bin/rosetta-audit"
 ```
 
 Tag the recorded source commit. A later formula-only commit changes the

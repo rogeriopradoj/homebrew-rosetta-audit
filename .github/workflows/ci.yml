@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           /bin/bash scripts/package.sh
-          test -f "dist/$(git rev-parse HEAD)/rosetta-audit-0.3.0.tar.gz"
-          /bin/bash tests/test_audit.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.3.0/bin/rosetta-audit"
+          test -f "dist/$(git rev-parse HEAD)/rosetta-audit-0.4.0-dev.tar.gz"
+          /bin/bash tests/test_audit.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.4.0-dev/bin/rosetta-audit"
       - name: Check Homebrew formula syntax
         run: /usr/bin/ruby -c Formula/rosetta-audit.rb

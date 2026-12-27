@@ -23,6 +23,32 @@ bin/rosetta-audit --help
 bin/rosetta-audit --version
 ```
 
+### Migration Research (0.4.0 development checkout)
+
+```sh
+bin/rosetta-audit --research
+bin/rosetta-audit --research --path ./Samples --intel-details
+```
+
+This optional quick scan looks up Intel-only main executables (including
+i386) in a curated catalog bundled with the CLI. It makes no network requests,
+opens no links and writes no inventory. It cannot be combined with deep
+views, snapshots or comparisons. Use `--intel-details` for local version
+and installation clues.
+
+- **Same-product** identifies a documented build for Apple silicon.
+- **Alternative** suggests a different tool for a related workflow.
+- **Unverified** means the ID was missing or had no reviewed entry.
+  This does not rule out a native build.
+
+Each match uses an exact, case-sensitive bundle ID. Names alone cannot
+trigger a suggestion. IDs can be spoofed and do not verify publishers.
+The date is when the linked architecture evidence was reviewed, independent
+of publication and scan dates. Recheck current downloads, system requirements,
+plugins, hardware and data compatibility before switching. Several apps may
+share a suggestion. Counts refer to apps. Unresolved mains are separate
+and still affect the exit status. Missing catalog entries do not.
+
 ### Private Snapshots & Comparison (0.3.0 or later)
 
 Use a private directory outside your checkout. Each destination must be

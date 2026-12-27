@@ -1,3 +1,15 @@
+# 0.4.0 development checks
+
+- Keep research opt-in and offline. Use fixed HTTPS sources with review
+  dates and exact bundle IDs. Never construct links from scanned data.
+- Test renamed, missing, lookalike and untrusted IDs, native exclusions,
+  i386, partial scans, empty roots, incompatible flags and default output.
+- Reconcile same-product, alternative and unverified counts with Intel
+  mains. Compare the underlying inventory and exit status with the installed
+  release. Keep private results outside Git.
+- Before release, recheck publisher evidence and align the development
+  version, archive, CI and formula. Retain the regression gates below.
+
 # 0.3.0 acceptance gates
 
 ## Private snapshots and comparisons
