@@ -438,6 +438,24 @@ out=$("$cli" --quick --research "${scope[@]}")
 plain=$("$cli" --intel-only "${scope[@]}")
 [[ $plain != *'Source reviewed'* && $plain != *'Migration leads'* ]]
 [[ ${out##*Total=} == "${plain##*Total=}" ]]
+# Exercise every remaining mapping, including aliases and IDs with spaces.
+research_bundle ClientA '\007' com.jetpackduba.gitnuro
+research_bundle ClientB '\007' com.github.Murmele.Gittyup
+research_bundle Game '\007' com.mojang.minecraftlauncher
+research_bundle Video '\007' de.clipgrab.ClipGrab
+research_bundle Library '\007' com.amazon.SendToKindle
+research_bundle Transfer '\007' com.amazon.UsbFileManager
+research_bundle Receiver '\007' 'com.Logitech.Control Center.LCC Connection Utility'
+research_bundle Pairing '\007' com.logitech.unifying.assistant
+research_bundle WrongCase '\007' com.microsoft.vscode
+out=$("$cli" --research "${scope[@]}")
+[[ $out == *'same-product=1 alternatives=9 unverified=4'* ]]
+[[ $(grep -Ec '^  Source reviewed [0-9]{4}-[0-9]{2}-[0-9]{2}: https://' <<< "$out") == 10 ]]
+for candidate in 'GitHub Desktop' 'calibre' 'Logi Options+'; do
+    [[ $(grep -Fc "Alternative: $candidate (" <<< "$out") == 2 ]]
+done
+[[ $out == *'Alternative: Prism Launcher ('* && $out == *'Alternative: yt-dlp ('* ]]
+[[ $(grep -Fc 'Source reviewed' <<< "$out") == $(grep -Fc '  Check: ' <<< "$out") ]]
 check_scan 0 'unverified=1' --research --path "$tmp/Legacy.app"
 check_scan 1 'unknown=1' --research --path "$tmp/Incomplete.app"
 check_scan 0 'same-product=0 alternatives=0 unverified=0' --research --path "$tmp/Empty"
