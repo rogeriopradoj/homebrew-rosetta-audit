@@ -33,6 +33,11 @@ jobs:
           /bin/bash -n scripts/check_sources.sh
           /bin/bash scripts/check_sources.sh
           /bin/bash -n scripts/test_reports.sh
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+      - name: Prepare the CI-only JSON Schema validator
+        run: gem install json_schemer --version 2.5.0 --no-document
       - name: Validate source reports and JSON Schema (required)
         run: /bin/bash scripts/test_reports.sh
       - name: Test the release archive without installing
