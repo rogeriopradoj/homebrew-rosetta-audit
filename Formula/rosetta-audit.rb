@@ -1,8 +1,8 @@
 class RosettaAudit < Formula
   desc "Inspect macOS apps, helpers, plugins and drivers for Intel-only binaries"
   homepage "https://github.com/rogeriopradoj/homebrew-rosetta-audit"
-  url "https://github.com/rogeriopradoj/homebrew-rosetta-audit/releases/download/v0.3.0/rosetta-audit-0.3.0.tar.gz"
-  sha256 "c23cea35be990d556986a09e9a8bce6602737f8ff3abf0573173e6ebcb8f7e11"
+  url "https://github.com/rogeriopradoj/homebrew-rosetta-audit/releases/download/v0.4.0/rosetta-audit-0.4.0.tar.gz"
+  sha256 "2405bc81e46fb64609eac4e124754d19263c05c060ee42331e87cbc7e0b1ac69"
   license "MIT"
 
   depends_on :macos
@@ -18,6 +18,7 @@ class RosettaAudit < Formula
     (contents/"Info.plist").write <<~PLIST
       <plist version="1.0"><dict>
         <key>CFBundleExecutable</key><string>Example</string>
+        <key>CFBundleIdentifier</key><string>com.microsoft.VSCode</string>
       </dict></plist>
     PLIST
     (contents/"MacOS/Example").write "#!/bin/sh\nexit 1\n"
@@ -32,5 +33,13 @@ class RosettaAudit < Formula
     report = shell_output("#{bin}/rosetta-audit --compare before.ra1 after.ra1")
     assert_match "Intel components: 1 -> 0 (net -1)", report
     assert_match "Helper: intel -> arm64 [-Intel]", report
+
+    (contents/"MacOS/Example").binwrite [0xfeedfacf, 0x01000007, 3, 2, 0, 0, 0, 0].pack("V8")
+    research = shell_output("#{bin}/rosetta-audit --research --path Example.app")
+    assert_match "Same-product: Visual Studio Code", research
+    assert_match "Source reviewed", research
+    summary = shell_output("#{bin}/rosetta-audit --research --summary --path Example.app")
+    assert_match "Catalog coverage: 1/1 (100.0%)", summary
+    refute_match "Example.app", summary
   end
 end
