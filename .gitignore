@@ -8,4 +8,5 @@ private/
 reports/
 /dist/
 *.ra1
+*.report.md
 .rosetta-audit.*

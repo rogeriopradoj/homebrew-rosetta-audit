@@ -45,7 +45,7 @@ bundle Script
 printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" > "$exe"
 chmod +x "$exe"
 ln -s "$tmp" "$tmp/loop"
-[[ $($cli --version) == 'rosetta-audit 0.4.0' ]]
+[[ $($cli --version) == 'rosetta-audit 0.5.0-dev' ]]
 $cli --help | grep -q Usage
 out=$($cli --quick --path "$tmp")
 echo "$out"
@@ -529,4 +529,73 @@ if /bin/bash scripts/check_sources.sh "$tmp/catalog" >/dev/null 2>&1; then exit 
 source_fixture "$(date -u +%F)" https://example.org/test |
     sed 's/Alternative high partial/Same-product low partial/' > "$tmp/catalog"
 if /bin/bash scripts/check_sources.sh "$tmp/catalog" >/dev/null 2>&1; then exit 1; fi
+# Exports use explicit destinations, independent of machine paths.
+mkdir "$tmp/Exports"
+weird='Café | <img> "Q" \ [x](file)'
+bundle "$weird"
+thin '\007' > "$exe"
+thin '\007' > "$base/MacOS/Helper"
+plutil -insert CFBundleIdentifier -string com.amazon.SendToKindle "$base/Info.plist"
+mv "$tmp/$weird.app" "$tmp/Exports/"
+scope=(--path "$tmp/Exports")
+json="$tmp/private report.json"
+md="$tmp/private report.md"
+out=$(TMPDIR="$tmp" "$cli" --research "${scope[@]}" --json "$json" --markdown "$md")
+[[ -z $out && $(stat -f %Lp "$json") == 600 && $(stat -f %Lp "$md") == 600 ]]
+[[ -z $(find "$tmp" -name '.rosetta-audit.*' -print) ]]
+cp "$json" "$tmp/original.json"
+check_scan 2 'new file' --json "$json" "${scope[@]}"
+cmp "$json" "$tmp/original.json"
+ln -s "$tmp/absent" "$tmp/dangling"
+check_scan 2 'new file' --markdown "$tmp/dangling" "${scope[@]}"
+check_scan 2 'new file' --json "$tmp/unused" --markdown "$md" "${scope[@]}"
+[[ ! -e $tmp/unused && ! -e $tmp/absent ]]
+check_scan 2 Usage --json - --markdown -
+check_scan 2 Usage --include-names
+check_scan 2 Usage --json - --snapshot "$tmp/unused"
+check_scan 2 Usage --json - --intel-details
+check_scan 2 Usage --markdown "$tmp/same" --json "$tmp/./same"
+"$cli" --research "${scope[@]}" --include-names --json - --markdown "$tmp/named.md" > "$tmp/named.json"
+"$cli" --deep "${scope[@]}" --json "$tmp/deep.json" --markdown - > "$tmp/deep.md"
+"$cli" --summary --research "${scope[@]}" --json - > "$tmp/summary.json"
+"$cli" --path "$tmp/Empty" --json - > "$tmp/empty.json"
+"$cli" --quick --intel-only "${scope[@]}" --path "$tmp/Research/Console.app" --path "$tmp/ARM test ü.app" --json - > "$tmp/filter.json"
+"$cli" --deep --intel-only --path "$tmp/Mixed App.app" --path "$tmp/Sound.driver" --json - > "$tmp/group.json"
+bundle $'Split\nRow\tEnd'
+thin '\007' > "$exe"
+"$cli" --path "${base%/Contents}" --include-names --json - --markdown "$tmp/ctrl.md" > "$tmp/ctrl.json"
+status=0
+"$cli" --path "$tmp/Incomplete.app" --json "$tmp/gap.json" --markdown "$tmp/gap.md" || status=$?
+[[ $status == 1 ]]
+/usr/bin/ruby -rjson - "$tmp" "$weird.app" <<'RUBY'
+dir, name = ARGV
+def report(dir, file)
+  JSON.parse(File.read(File.join(dir, file + ".json")))
+end
+Dir.chdir(dir) do
+  audit = report(dir, "private report")
+  abort unless audit["schema_version"] == 1 && audit["partial"] == false
+  abort unless audit["items"].first["category"] == "Alternative"
+  abort if (File.read("private report.md") + File.read("private report.json")).match?(/Caf|example|https:|\.app|calibre|amazon/i)
+  named = report(dir, "named")["items"].first
+  abort unless named["name"] == name && named["workflow"].start_with?("https://")
+  md = File.read("named.md")
+  abort if md.include?("<img>") || md.include?("[x](") || md.include?(dir)
+  abort unless md.include?("&#124;") && md.include?(named["source"])
+  deep = report(dir, "deep")
+  abort unless deep["summary"]["mixed_apps"] == 0 && deep["items"].first["intel_components"] == 1
+  abort unless File.read("deep.md").include?("| intel components | 1 |")
+  summary = report(dir, "summary")
+  abort unless summary["items"].empty? && summary["summary"] == audit["summary"]
+  abort unless report(dir, "empty")["items"].empty?
+  filtered = report(dir, "filter")
+  abort unless filtered["view"] == "intel" && filtered["summary"]["applications"] == 3 && filtered["items"].size == 2
+  groups = report(dir, "group")
+  abort unless groups["summary"]["mixed_apps"] == 1 && groups["items"].any? { |row| row["architecture"] == "standalone" }
+  abort unless groups["items"].map { |row| row["intel_components"] }.sum == groups["summary"]["intel_components"]
+  abort unless report(dir, "ctrl")["items"].size == 1 && File.read("ctrl.md").lines.grep(/^\| 1 \|/).size == 1
+  gap = report(dir, "gap")
+  abort unless gap["partial"] && gap["summary"]["unresolved"] == 1 && File.read("gap.md").include?("Partial coverage")
+end
+RUBY
 echo PASS

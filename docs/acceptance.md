@@ -1,4 +1,13 @@
-# 0.4.0 acceptance gates
+# 0.5.0 development checks
+
+- Parse JSON with an independent parser. Compare Markdown and JSON
+  totals on the same scan. Reconcile deep owner counts and research leads.
+- Test empty, partial and filtered scopes, named rows with punctuation,
+  summary-only output and clean stdout. Check file permissions, symlink
+  refusal, collisions, temporary file cleanup and opt-in disclosure.
+- Keep real exports outside Git. Run the following regression checks.
+
+## 0.4.0 acceptance gates
 
 ## Source maintenance
 

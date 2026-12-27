@@ -7,7 +7,8 @@
   compare by owner and show Intel count changes.
 - 0.4.0 — Migration Research. Opt-in offline lookup
   for Intel mains with dated publisher links and explicit coverage gaps.
-- 0.5.0 — Add JSON and Markdown reports.
+- 0.5.0 — JSON and Markdown reports (in development). Private live
+  exports for quick, deep and migration research scans.
 - Future work (unscheduled) — Investigate observed per-app translation
   separately from static architecture evidence.
 - 1.0.0 — Review coverage, support and maintenance needs.
@@ -21,7 +22,7 @@ with the private build and retain the exact compressed file.
 
 ```sh
 /bin/bash scripts/package.sh
-/bin/bash tests/test_audit.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.4.0/bin/rosetta-audit"
+/bin/bash tests/test_audit.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.5.0-dev/bin/rosetta-audit"
 ```
 
 Tag the recorded source commit. A later formula-only commit changes the

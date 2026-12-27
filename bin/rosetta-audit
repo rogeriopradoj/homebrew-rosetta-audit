@@ -1,12 +1,16 @@
 #!/bin/bash
 set -u
 export LC_ALL=C
+release=0.5.0-dev
 usage() {
     echo 'Usage: rosetta-audit [--quick | --deep] [--grouped | --summary] [--intel-only] [--intel-details] [--path DIR]...
        rosetta-audit --research [--quick] [--summary | --intel-details] [--path DIR]...
        rosetta-audit [--deep | --quick] [--path DIR]... [--snapshot FILE] [--compare OLD]
        rosetta-audit --compare OLD NEW
+       rosetta-audit [scan options] [--json FILE] [--markdown FILE] [--include-names]
        rosetta-audit --help | --version
+Use - for one output on stdout. Exports omit names and links by default.
+--include-names adds basenames and research references. Use new private files.
 --research shows dated offline migration leads for Intel app mains only.
 --snapshot writes a new private plaintext file. Default mode is deep.
 --compare OLD scans the same scope again. Repeat any --path and --quick options.
@@ -34,10 +38,29 @@ snapshot=''
 baseline=''
 second=''
 tracking=0
+exporting=0
+named=0
+json_out=''
+md_out=''
 while (($#)); do
     case $1 in
         --help|-h) [[ $OPT == "$1" ]] || invalid; usage; exit ;;
-        --version) [[ $OPT == "$1" ]] || invalid; echo 'rosetta-audit 0.4.0'; exit ;;
+        --version) [[ $OPT == "$1" ]] || invalid; echo "rosetta-audit $release"; exit ;;
+        --include-names) named=1 ;;
+        --json|--markdown)
+            (($# >= 2)) || invalid
+            [[ -n $2 && $2 != -?* ]] || invalid
+            dest=$2
+            if [[ $dest != - && $dest != /* ]]; then dest=$PWD/$dest; fi
+            if [[ $1 == --json ]]; then
+                [[ -z $json_out ]] || invalid
+                json_out=$dest
+            else
+                [[ -z $md_out ]] || invalid
+                md_out=$dest
+            fi
+            exporting=1
+            shift ;;
         --research) research=1; intel=1 ;;
         --quick) quick=1 ;;
         --deep) deep=1 ;;
@@ -68,6 +91,9 @@ while (($#)); do
     esac
     shift
 done
+(( named && (!exporting || summary) )) && invalid
+(( exporting && (tracking || details) )) && invalid
+if ((exporting)) && [[ $json_out == "$md_out" ]]; then invalid; fi
 if ((summary && !research)); then deep=1; fi
 (( research && (deep || tracking) )) && invalid
 (( (quick && deep) || (summary && (grouped || details)) )) && invalid
@@ -224,8 +250,10 @@ brew=$(type -P brew || echo 'not found on PATH')
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 arm=$(sysctl -n hw.optional.arm64 2>/dev/null || echo unknown)
 translated=$(sysctl -n sysctl.proc_translated 2>/dev/null || echo unknown)
-printf 'Hardware ARM64=%s  Process=%s  Translated=%s  Homebrew=%q\n' "$arm" "$(uname -m)" "$translated" "$brew"
-if [[ $arm == 0 ]]; then
+if ((!exporting)); then
+    printf 'Hardware ARM64=%s  Process=%s  Translated=%s  Homebrew=%q\n' "$arm" "$(uname -m)" "$translated" "$brew"
+fi
+if ((!exporting)) && [[ $arm == 0 ]]; then
     echo 'Intel Mac: Rosetta migration applies to Apple silicon.'
 fi
 if ((${#roots[@]} == 0)); then
@@ -571,6 +599,9 @@ components() {
         if ((!grouped && !summary)); then printf '  %-9s %-5s %s [%s: %s]\n' "$role" "$kind" "$(display_text "$relative")" "$confidence" "$(display_text "$evidence")"; fi
     done < <(candidates "$owner")
     if [[ $parent == standalone ]]; then ((standalone_hits+=hits-before)); fi
+    if ((exporting && found)) && [[ $parent == standalone ]]; then
+        report_row "$owner" standalone "$((hits-before))" "$((high-h))" "$((medium-m))" "$((low-l))"
+    fi
     if ((grouped)); then
         if ((found || !intel || limited || errors != prior_errors)) || [[ $parent == main=intel || $parent == main=i386 || $parent == main=unknown ]]; then
             group_row "$owner" "$parent" "$((hits-before))" "$((high-h))" "$((medium-m))" "$((low-l))"
@@ -587,6 +618,10 @@ group_row() {
 # Review dates refer to the cited evidence, independent of the scan clock.
 migration_lead() {
     local category=$1 confidence=$2 fit=$3 reviewed=$4 candidate=$5 note=$6 url=$7 workflow=${8-}
+    if ((exporting)); then
+        lead_fields=("$category" "$confidence" "$fit")
+        if ((named)); then lead_fields+=("$candidate" "$note" "$reviewed" "$url" "$workflow"); fi
+    fi
     case $category in
         Same-product) ((same_product++)) ;;
         Alternative) ((alternatives++)) ;;
@@ -700,6 +735,7 @@ research_app() {
                 https://support.logi.com/hc/en-gb/articles/26234733929111-Getting-Started-Logi-Options ;;
         *)
             ((unmatched++))
+            lead_fields=(Unverified none unknown)
             if [[ -z $id ]]; then echo '  Unverified: missing or unreadable bundle ID.'
             else echo '  Unverified: no reviewed catalog entry for this bundle ID.'; fi
             migration_rating none unknown ;;
@@ -726,6 +762,7 @@ migration_summary() {
 }
 
 scan() {
+    local prior_hits prior_high prior_medium prior_low lead_fields=()
     local same_product=0 alternatives=0 unmatched=0
     local builtin_count=0 web_count=0 lead_high=0 lead_medium=0 lead_low=0 lead_none=0
     local fit_core=0 fit_partial=0 fit_unknown=0
@@ -766,6 +803,8 @@ scan() {
         ((total++))
         if ((total % 100 == 0)); then echo "Scanning bundle $total..." >&2; fi
         inspect "$app"
+        prior_hits=$hits; prior_high=$high; prior_medium=$medium; prior_low=$low
+        lead_fields=()
         if ((tracking)); then snapshot_app; fi
         if ((deep && !limited)); then
             components "$app" "$binary" "main=$kind"
@@ -779,6 +818,7 @@ scan() {
             i386) ((legacy++)) ;;
             script) ((scripts++)) ;;
             unknown) ((unknown++))
+                if ((exporting)); then report_app; fi
                 if ((research && summary)); then continue; fi
                 if ((grouped)); then printf '  Gap: %s\n' "$reason"
                 else printf 'unknown    %s (%s)\n' "$(display_path "$app")" "$reason"; fi
@@ -791,6 +831,7 @@ scan() {
                 if ((summary)); then research_app >/dev/null; else research_app; fi
             fi
         fi
+        if ((exporting)); then report_app; fi
     done
     if ((deep)); then
         printf '\nExecutive summary\n'
@@ -820,6 +861,7 @@ scan() {
         echo "Formats arm_capable=$arm_capable scripts=$component_scripts pe_dos=$pe_dos elf=$elf media=$media text=$texts metadata=$metadata_files archives=$archives bytecode=$bytecode"
         echo "Unrecognized opaque=$opaque unsupported_macho=$unsupported other=$unclassified"
     fi
+    if ((exporting)); then report_totals; fi
     if ((tracking)); then
         record 'END\t%d\t%d\t%d\n' "$((unknown || errors || limited || discovery_error))" "$total" "$checked"
     fi
@@ -855,12 +897,159 @@ discover() {
     return "$failed"
 }
 
+# Private typed records on FD 4, separate from terminal output and RA1.
+report_row() {
+    ((summary)) && return 0
+    local label=''
+    if ((named)); then label=$(display_text "${1##*/}"); fi
+    printf 'R\t%s\t%s\t%d\t%d\t%d\t%d' "$label" "$2" "$3" "$4" "$5" "$6" >&4 || exit 2
+    if [[ $2 == intel || $2 == i386 ]] && ((research)); then
+        printf '\t%s' "${lead_fields[@]}" >&4 || exit 2
+    fi
+    printf '\n' >&4 || exit 2
+}
+
+report_app() {
+    if ((intel && hits == prior_hits)) && [[ $kind != intel && $kind != i386 && $kind != unknown ]]; then return 0; fi
+    report_row "$app" "$kind" "$((hits-prior_hits))" "$((high-prior_high))" "$((medium-prior_medium))" "$((low-prior_low))"
+}
+
+report_totals() {
+    printf 'M\t%s\t%d\n' applications "$total" arm64 "$native" universal "$universal" intel "$x86" i386 "$legacy" \
+        intel_mains "$((x86+legacy))" scripts "$scripts" unresolved "$unknown" discovery_error "$discovery_error" >&4 || exit 2
+    if ((deep)); then
+        printf 'M\t%s\t%d\n' candidates "$checked" intel_components "$hits" mixed_apps "$mixed" affected_apps "$with_hits" \
+            embedded "$((hits-standalone_hits))" standalone "$standalone_hits" standalone_groups "$standalone" \
+            high "$high" medium "$medium" low "$low" unrecognized "$other" errors "$errors" limit_reached "$limited" >&4 || exit 2
+    elif ((research)); then
+        printf 'M\t%s\t%d\n' leads "$((x86+legacy-unmatched))" same_product "$same_product" alternatives "$alternatives" \
+            built_in "$builtin_count" web "$web_count" unverified "$unmatched" high "$lead_high" medium "$lead_medium" \
+            low "$lead_low" none "$lead_none" core "$fit_core" partial "$fit_partial" unknown_fit "$fit_unknown" >&4 || exit 2
+    fi
+    printf 'END\t%d\n' "$((unknown || errors || limited || discovery_error))" >&4 || exit 2
+}
+
+render_export() {
+    awk -F '\t' -v fmt="$1" -v mode="$report_mode" -v stamp="$stamp" -v version="$release" \
+        -v named="$named" -v scope="$scope_view" -v status="$rc" '
+    function q(s,    i,c,v) {
+        v="\""
+        for (i=1;i<=length(s);i++) {
+            c=substr(s,i,1)
+            if (c=="\\" || c=="\"") v=v "\\"
+            v=v c
+        }
+        return v "\""
+    }
+    # Encode Markdown and HTML punctuation, including pipes and link delimiters.
+    function md(s,    i,c,v) {
+        for (i=1;i<=length(s);i++) {
+            c=substr(s,i,1)
+            v=v ((c in entity) ? entity[c] : c)
+        }
+        return v
+    }
+    function field(key,value) { return ", " q(key) ": " q(value) }
+    BEGIN {
+        for (i=33;i<=126;i++) if (sprintf("%c",i) ~ /[[:punct:]]/) entity[sprintf("%c",i)]="&#" i ";"
+        split("category confidence fit candidate check reviewed source workflow",keys," ")
+    }
+    $1=="R" && NF>=7 {
+        n++
+        if (fmt=="json") {
+            line="{\"id\":" n field("architecture",$3)
+            if (named) line=line field("name",$2)
+            if (mode=="deep") line=line ", \"intel_components\":" $4 ", \"high\":" $5 ", \"medium\":" $6 ", \"low\":" $7
+            for (i=8;i<=NF;i++) if ($i!="") line=line field(keys[i-7],$i)
+            rows[n]=line "}"
+        } else {
+            line="| " n " | " (named ? md($2) " | " : "") $3 " |"
+            if (mode=="deep") line=line " " $4 " | " $5 " | " $6 " | " $7 " |"
+            if (mode=="research") {
+                line=line " " $8 " | " $9 " | " $10 " |"
+                if ($11!="") notes[n]="**#" n " " md($11) "** — " md($12) " [Source " $13 "](" $14 ")" ($15!="" ? " [Workflow](" $15 ")" : "")
+            }
+            rows[n]=line
+        }
+        next
+    }
+    $1=="M" && NF==3 { metrics[++m]=$2; values[m]=$3; next }
+    $1=="END" { ended=1; partial=$2; next }
+    { bad=1 }
+    END {
+        if (bad || !ended || !m || partial!=status) exit 2
+        if (fmt=="json") {
+            print "{\"schema_version\":1" field("version",version) field("generated_at",stamp) field("mode",mode) field("view",scope) ", \"partial\":" (partial ? "true":"false") ", \"include_names\":" (named ? "true":"false") ","
+            printf "\"summary\":{"
+            for (i=1;i<=m;i++) printf "%s%s:%s",(i==1?"":","),q(metrics[i]),values[i]
+            print "},\n\"items\":["
+            for (i=1;i<=n;i++) print rows[i] (i<n?",":"")
+            print "]}"
+        } else {
+            print "# Rosetta Audit " version " — " mode "\n"
+            print stamp " · " scope " · " (partial ? "**Partial coverage**" : "Complete scan") "\n"
+            print "Static findings do not establish runtime use or safe removal.\n"
+            print "## Summary\n\n| Metric | Count |\n|---|---:|"
+            for (i=1;i<=m;i++) { gsub(/_/," ",metrics[i]); print "| " metrics[i] " | " values[i] " |" }
+            if (n) {
+                print "\n## Findings\n"
+                print "| ID | " (named?"Name | ":"") "Architecture |" (mode=="deep"?" Intel files | High | Medium | Low |":mode=="research"?" Category | Confidence | Fit |":"")
+                print "|---:|" (named?"---|":"") "---|" (mode=="deep"?"---:|---:|---:|---:|":mode=="research"?"---|---|---|":"")
+                for (i=1;i<=n;i++) print rows[i]
+                for (i=1;i<=n;i++) if (i in notes) print "\n" notes[i]
+            }
+        }
+    }' "$records"
+}
+
+export_scan() {
+    local records stamp report_mode=quick scope_view=all dest rc=0
+    local json_tmp='' md_tmp=''
+    ((deep)) && report_mode=deep
+    ((research)) && report_mode=research
+    ((intel)) && scope_view=intel
+    ((summary)) && scope_view=summary
+    umask 077
+    local json_dir=${json_out%/*} md_dir=${md_out%/*}
+    if [[ $json_out == - ]]; then json_dir=${TMPDIR:-/tmp}; fi
+    if [[ $md_out == - ]]; then md_dir=${TMPDIR:-/tmp}; fi
+    for dest in "$json_out" "$md_out"; do
+        [[ -z $dest || $dest == - ]] && continue
+        if [[ -e $dest || -L $dest || ! -d ${dest%/*}/ ]]; then
+            echo 'Export requires a new file in an existing directory.' >&2
+            exit 2
+        fi
+    done
+    if [[ -n $json_out && -n $md_out && ${json_out##*/} == "${md_out##*/}" && ${json_out%/*}/ -ef ${md_out%/*}/ ]]; then invalid; fi
+    records=$(mktemp "${TMPDIR:-/tmp}/.rosetta-audit.XXXXXXXX") || exit 2
+    trap 'rm -f "$records" ${json_tmp:+"$json_tmp"} ${md_tmp:+"$md_tmp"}' EXIT
+    trap 'exit 2' HUP INT TERM
+    stamp=$(date -u +%FT%TZ) || exit 2
+    discover | scan 4>"$records" >/dev/null || rc=$?
+    ((rc<2)) || exit 2
+    if [[ -n $json_out ]]; then
+        json_tmp=$(mktemp "$json_dir/.rosetta-audit.XXXXXXXX") || exit 2
+        render_export json > "$json_tmp" || exit 2
+    fi
+    if [[ -n $md_out ]]; then
+        md_tmp=$(mktemp "$md_dir/.rosetta-audit.XXXXXXXX") || exit 2
+        render_export markdown > "$md_tmp" || exit 2
+    fi
+    if [[ -n $json_tmp && $json_out != - ]]; then ln -h "$json_tmp" "$json_out" || exit 2; fi
+    if [[ -n $md_tmp && $md_out != - ]]; then ln -h "$md_tmp" "$md_out" || exit 2; fi
+    if [[ $json_out == - ]]; then cat "$json_tmp" || exit 2; fi
+    if [[ $md_out == - ]]; then cat "$md_tmp" || exit 2; fi
+    if ((rc)); then echo 'Partial audit: review gaps in the export.' >&2; fi
+    exit "$rc"
+}
+
+set -o pipefail
+if ((exporting)); then export_scan; fi
 if ((deep)); then
     echo 'Intel components indicate presence only. Use and compatibility are unverified.'
 else
     echo 'Main executables only. Architecture does not establish Rosetta use or compatibility.'
 fi
-set -o pipefail
 if ((tracking)); then
     mode=quick
     if ((deep)); then mode=deep; fi

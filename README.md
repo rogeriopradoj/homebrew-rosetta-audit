@@ -23,6 +23,41 @@ bin/rosetta-audit --help
 bin/rosetta-audit --version
 ```
 
+### JSON and Markdown exports (0.5.0 development checkout)
+
+Choose a private directory outside Git. Both destinations must be new.
+Requesting both formats runs the scan once.
+
+```sh
+dir="$HOME/Library/Application Support/rosetta-audit/reports"
+(umask 077 && mkdir -p "$dir")
+bin/rosetta-audit --deep --json "$dir/deep.json" --markdown "$dir/deep.md"
+bin/rosetta-audit --research --summary --json -
+bin/rosetta-audit --research --include-names --markdown "$dir/review.md"
+```
+
+Use `-` for one format on stdout. The CLI replaces its normal report and
+keeps progress and diagnostics on stderr. Diagnostics may contain paths.
+Files are plaintext, mode 0600. Shell redirection controls its own permissions.
+Exports omit paths, host details, bundle IDs and installation records.
+Rows use report-local numbers. Aggregate counts and rare combinations can
+still reveal software details. Review before sharing. Explicit
+`--include-names` adds basenames and, for catalog matches, products, checks,
+dates and public links. Control characters in names use Bash display escaping.
+
+JSON schema 1 includes `version`, UTC `generated_at`, `mode` (quick, deep or
+research), `view` (all, intel or summary), `include_names`, `partial`,
+`summary` and `items`. The top-level partial flag is a boolean. In a research
+summary the partial count describes functional fit. Numeric discovery and
+limit flags use 0 or 1. Deep rows group Intel files and confidence counts
+per owner, including standalone groups with hits. Research rows describe
+Intel mains and unresolved entries. Filters retain inventory totals.
+Summary views leave items empty. A partial report exits 1 and counts can
+be incomplete. Invalid options and export errors exit 2.
+
+Exports support live audits. Run snapshot comparisons and installation
+details separately. Use `--summary` without names for aggregate output.
+
 ### Migration Research (0.4.0 or later)
 
 With Homebrew, use `rosetta-audit --research --summary` for a quick overview.
