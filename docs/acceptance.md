@@ -1,4 +1,16 @@
-# 0.6.0 acceptance gates
+# 0.7.0-dev acceptance gates
+
+## Environment checks
+
+- Keep `--doctor` standalone, offline and read-only. Test static tools
+  with synthetic inputs and the runtime parser with the current PID only.
+  Never print identifiers, executable paths or raw probe errors.
+- Cover native and translated Apple silicon, Intel, conflicting and
+  restricted probes, malformed process listings and failed static tools.
+  Distinguish optional metadata tooling from core checks.
+- Return 1 when core coverage is incomplete and 2 for mixed options.
+  Recheck the installed release against the checkout for static regressions.
+  Keep the schema v1, schema v2 and RA1 contracts intact.
 
 ## Runtime observation
 

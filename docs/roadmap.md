@@ -21,6 +21,11 @@
   schema v2. Verify synthetic running and correlation examples against
   the CLI and preserve v1 for existing reports. Review live positives
   when available without launching targets for testing.
+- 0.7.0 (in development) — Coverage and support checks. Start with
+  `--doctor` to check the execution environment and the scanner's core
+  capabilities before inspecting any applications. Keep the check
+  independent of inventories and report formats. Next, assess coverage
+  gaps across supported environments using synthetic regression cases.
 - 1.0.0 — Review coverage, support and maintenance needs.
 
 ## Release checklist
@@ -33,7 +38,7 @@ with the private build and retain the exact compressed file.
 ```sh
 /bin/bash scripts/test_reports.sh
 /bin/bash scripts/package.sh
-/bin/bash scripts/test_reports.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.6.0/bin/rosetta-audit"
+/bin/bash scripts/test_reports.sh "dist/$(git rev-parse HEAD)/rosetta-audit-0.7.0-dev/bin/rosetta-audit"
 ```
 
 Tag the recorded source commit. A later formula-only commit changes the

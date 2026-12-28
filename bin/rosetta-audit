@@ -1,7 +1,7 @@
 #!/bin/bash
 set -u
 export LC_ALL=C
-release=0.6.0
+release=0.7.0-dev
 usage() {
     echo 'Usage: rosetta-audit [--quick | --deep] [--grouped | --summary] [--intel-only] [--intel-details] [--path DIR]...
        rosetta-audit --research [--quick] [--summary | --intel-details] [--path DIR]...
@@ -10,7 +10,8 @@ usage() {
        rosetta-audit [scan options] [--json FILE] [--markdown FILE] [--include-names]
        rosetta-audit --running [--grouped] [--include-names | --summary] [--samples N] [--interval SEC]
        rosetta-audit --running --correlate [--path DIR]... [--include-names | --summary] [--samples N] [--interval SEC]
-       rosetta-audit --help | --version
+       rosetta-audit --doctor | --help | --version
+--doctor checks local scanner capabilities without scanning applications.
 --running defaults to one sample. Use --samples 1-3600. For repeated readings,
 --interval sets the pause in seconds (1-3600, default 1).
 Runtime modes accept --json and --markdown. Runtime JSON uses schema v2.
@@ -65,6 +66,69 @@ running_rows() {
     }
     END { printf "S\t%d\t%d\t%d\t%d\n",seen,bad,paths,apps }'
 }
+# Use fixed system tools and synthetic data. Never invoke package managers
+# or developer tool shims, and do not enumerate other processes.
+doctor_probe() {
+    case $1 in
+        hardware) /usr/sbin/sysctl -n hw.optional.arm64 ;;
+        translation) /usr/sbin/sysctl -n sysctl.proc_translated ;;
+        machine) /usr/bin/uname -m ;;
+        plist)
+            printf '%s\n' '<plist version="1.0"><dict><key>Probe</key><string>ready</string></dict></plist>' |
+                /usr/bin/plutil -extract Probe raw -expect string - ;;
+        macho)
+            # Thin Mach-O header without executable instructions.
+            printf '\317\372\355\376%b\0\0\1\003\0\0\0\2\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0' "$2" |
+                /usr/bin/file -b - ;;
+        process) /bin/ps -ww -p "$$" -o flags=,pid=,lstart=,comm= ;;
+        swift) [[ -x /Library/Developer/CommandLineTools/usr/bin/otool ]] ;;
+        *) return 1 ;;
+    esac
+}
+doctor_report() {
+    local hw translated machine host=unknown context=unknown process=unconfirmed
+    local plist=unavailable macho=unavailable swift=unavailable status=0
+    local samples=2 grouped=1 parsed
+    set -o pipefail
+    hw=$(doctor_probe hardware 2>/dev/null) || hw=''
+    translated=$(doctor_probe translation 2>/dev/null) || translated=''
+    machine=$(doctor_probe machine 2>/dev/null) || machine=''
+    case "$hw/$machine/$translated" in
+        1/arm64/0) host='Apple silicon'; context=native ;;
+        1/x86_64/1) host='Apple silicon'; context=translated ;;
+        0/x86_64/0|0/x86_64/) host=Intel; context=native; process='not applicable' ;;
+        1/*) host='Apple silicon' ;;
+    esac
+    if [[ $(doctor_probe plist 2>/dev/null) == ready ]]; then plist=ready; fi
+    if [[ $(doctor_probe macho '\007' 2>/dev/null) == Mach-O*x86_64* &&
+          $(doctor_probe macho '\014' 2>/dev/null) == Mach-O*arm64* ]]; then macho=ready; fi
+    if doctor_probe swift 2>/dev/null; then swift=present; fi
+    if [[ $host == 'Apple silicon' ]]; then
+        process=unavailable
+        if parsed=$(doctor_probe process 2>/dev/null | running_rows 2>/dev/null) &&
+            [[ $parsed == *$'S\t1\t0\t1\t'* ]]; then process=ready; fi
+    fi
+    printf 'Scanner environment | Hardware: %s | Execution: %s\n' "$host" "$context"
+    printf 'Static probes | Plist extraction: %s | Mach-O detection: %s\n' "$plist" "$macho"
+    printf 'Runtime probe | Own process fields: %s\n' "$process"
+    printf 'Optional Swift metadata tool: %s\n' "$swift"
+    if [[ $plist != ready || $macho != ready ]]; then
+        echo 'Static checks incomplete. Review plutil and file support.'
+        status=1
+    fi
+    if [[ $context == unknown || $process != ready ]]; then
+        echo 'Runtime checks incomplete. Observation requires confirmed Apple silicon and readable process fields.'
+        status=1
+    fi
+    echo 'These checks do not establish app compatibility, translation history or full process visibility.'
+    return "$status"
+}
+if [[ ${1-} == --doctor ]]; then
+    (($# == 1)) || invalid
+    [[ $OSTYPE == darwin* ]] || { echo 'Requires macOS' >&2; exit 2; }
+    doctor_report
+    exit $?
+fi
 # Inspect bundle metadata once per distinct translated instance.
 running_roles() {
     local tag path owner role exe main plist

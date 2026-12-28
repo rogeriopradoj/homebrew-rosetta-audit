@@ -45,8 +45,55 @@ bundle Script
 printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" > "$exe"
 chmod +x "$exe"
 ln -s "$tmp" "$tmp/loop"
-[[ $($cli --version) == 'rosetta-audit 0.6.0' ]]
+[[ $($cli --version) == 'rosetta-audit 0.7.0-dev' ]]
 $cli --help | grep -q Usage
+# Substitute the probe boundary only in a disposable copy.
+doctor_probe() {
+    case "$1/$scenario" in
+        hardware/restricted|translation/restricted|translation/intel) return 1 ;;
+        hardware/intel) echo 0 ;;
+        hardware/*) echo 1 ;;
+        machine/intel|machine/translated) echo x86_64 ;;
+        machine/*) echo arm64 ;;
+        translation/translated|translation/conflict) echo 1 ;;
+        translation/*) echo 0 ;;
+        plist/missing-plist) return 1 ;;
+        plist/*) echo ready ;;
+        macho/missing-arm) echo 'Mach-O x86_64' ;;
+        macho/*)
+            if [[ $2 == '\007' ]]; then echo 'Mach-O x86_64'; else echo 'Mach-O arm64'; fi ;;
+        swift/optional) return 1 ;;
+        swift/*) return 0 ;;
+        process/blocked) echo 'private failure' >&2; return 1 ;;
+        process/malformed) echo 'bad input' ;;
+        process/intel|process/restricted) touch "$tmp/unexpected-probe"; return 1 ;;
+        process/translated) echo '20000 98765 Sun Dec  6 09:32:01 2026 /private/Hidden.app/Contents/MacOS/Hidden' ;;
+        process/*) echo '4004 98765 Sun Dec  6 09:32:01 2026 /private/Hidden' ;;
+        *) return 1 ;;
+    esac
+}
+declare -f doctor_probe > "$tmp/doctor-cli"
+sed 's/^doctor_probe() {/unused_probe() {/' "$cli" >> "$tmp/doctor-cli"
+doctor_case() {
+    local scenario=$1 expected=$2 rc=0 result
+    result=$(export scenario tmp; /bin/bash "$tmp/doctor-cli" --doctor 2>&1) || rc=$?
+    [[ $rc == "$expected" && $result == *"$3"* ]]
+    [[ $result != *98765* && $result != *private* && $result != *Hidden* && $result != *09:32* ]]
+}
+doctor_case native 0 'Hardware: Apple silicon | Execution: native'
+doctor_case translated 0 'Execution: translated'
+doctor_case intel 1 'Own process fields: not applicable'
+doctor_case restricted 1 'Hardware: unknown'
+doctor_case conflict 1 'Execution: unknown'
+doctor_case optional 0 'Swift metadata tool: unavailable'
+doctor_case missing-plist 1 'Plist extraction: unavailable'
+doctor_case missing-arm 1 'Mach-O detection: unavailable'
+doctor_case blocked 1 'Own process fields: unavailable'
+doctor_case malformed 1 'Own process fields: unavailable'
+[[ ! -e $tmp/unexpected-probe ]]
+if "$cli" --doctor --snapshot "$tmp/no-snapshot" 2>/dev/null; then exit 1; else [[ $? == 2 ]]; fi
+if "$cli" --running --doctor 2>/dev/null; then exit 1; else [[ $? == 2 ]]; fi
+[[ ! -e $tmp/no-snapshot ]]
 # Replace the process probes and clock delay in a disposable CLI copy.
 # shellcheck disable=SC2016
 sed -e 's|/usr/sbin/sysctl -n hw.optional.arm64|echo "$TEST_ARM"|' \

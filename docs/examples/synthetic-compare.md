@@ -1,6 +1,6 @@
 # Rosetta Audit — Compare
 
-Version 0.6.0 · 2026-12-27T08:07:14Z · View: deep
+Version 0.7.0-dev · 2026-12-27T08:07:14Z · View: deep
 
 **Changed owners: 1** · **Intel components: 1 → 0 (-1)**
 

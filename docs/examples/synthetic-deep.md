@@ -1,6 +1,6 @@
 # Rosetta Audit — Deep
 
-Version 0.6.0 · 2026-12-27T08:07:14Z · View: all
+Version 0.7.0-dev · 2026-12-27T08:07:14Z · View: all
 
 **Applications: 1** · **Intel mains: 1** · **Intel components: 1**
 

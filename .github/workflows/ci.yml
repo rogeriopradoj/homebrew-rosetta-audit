@@ -44,7 +44,7 @@ jobs:
         shell: bash
         run: |
           /bin/bash scripts/package.sh
-          base="dist/$(git rev-parse HEAD)/rosetta-audit-0.6.0"
+          base="dist/$(git rev-parse HEAD)/rosetta-audit-0.7.0-dev"
           test -s "$base.tar.gz"
           test "$(cat "$(dirname "$base")/source-commit")" = "$(git rev-parse HEAD)"
           /bin/bash scripts/check_sources.sh "$base/bin/rosetta-audit"

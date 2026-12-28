@@ -8,7 +8,7 @@ git diff --quiet "$source_commit" -- bin LICENSE README.md CHANGELOG.md docs scr
 }
 /bin/bash scripts/check_sources.sh
 build="dist/$source_commit"
-name=rosetta-audit-0.6.0
+name=rosetta-audit-0.7.0-dev
 mkdir -p dist
 mkdir "$build"
 printf '%s\n' "$source_commit" > "$build/source-commit"
@@ -22,5 +22,5 @@ tar -xzf "$build/$name.tar.gz" -C "$build"
 cli="$build/$name/bin/rosetta-audit"
 test -x "$cli"
 cmp bin/rosetta-audit "$cli"
-[[ $("$cli" --version) == 'rosetta-audit 0.6.0' ]]
+[[ $("$cli" --version) == 'rosetta-audit 0.7.0-dev' ]]
 shasum -a 256 "$build/$name.tar.gz"

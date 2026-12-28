@@ -23,6 +23,26 @@ bin/rosetta-audit --help
 bin/rosetta-audit --version
 ```
 
+### Check the scanner environment (0.7.0 development checkout)
+
+```sh
+bin/rosetta-audit --doctor
+```
+
+This standalone check reads hardware and execution signals, tests
+`plutil` and `file` with synthetic plist and Mach-O data, and checks
+for the optional Swift metadata tool without launching it. On confirmed
+Apple silicon it tests the process parser against the scanner's own
+process only. It does not enumerate installed apps, collect other process
+records, check for updates or write a report.
+
+Exit 0 means the core probes passed. Exit 1 indicates a gap, including
+restricted access, conflicting signals or an Intel host where runtime
+observation does not apply. Static scanning can still work. A missing
+optional tool alone does not cause failure. Combining `--doctor` with
+other options exits 2. The check cannot establish Rosetta installation,
+visibility of other processes or compatibility of any app.
+
 ### Running processes (0.6.0 or later)
 
 ```sh
