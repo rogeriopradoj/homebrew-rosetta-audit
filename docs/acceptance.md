@@ -31,6 +31,15 @@
   empty files, unsupported Mach-O and Intel binaries with misleading
   suffixes. Do not infer removability, translation or architecture from paths.
 
+- Verify automatic executive summaries for incomplete coverage, advisories
+  alone and clean scans. Environment failures take precedence. Show coverage
+  gaps before uncertain formats, sensitive data and resources. Count each
+  unrecognized file once. Keep read errors outside the three file subtotals.
+- Benchmark the previous and current checkout on identical synthetic Intel
+  components in alternating order. Compare medians and verify candidate
+  totals. Confirm full local coverage within existing scan limits without
+  recording inventories. Skip unused Intel context work in diagnostics.
+
 ## Runtime observation
 
 - Require explicit opt-in and confirmed Apple silicon. Read only real-user

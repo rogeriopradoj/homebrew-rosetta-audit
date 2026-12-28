@@ -572,7 +572,11 @@ if ((doctor)); then
     ((grouped || intel || research || summary || exporting || tracking || running)) && invalid
     ((named && !quick && !deep)) && invalid
     doctor_report || doctor_status=1
-    if ((!quick && !deep)); then exit "$doctor_status"; fi
+    if ((!quick && !deep)); then
+        if ((doctor_status)); then echo 'Environment checks incomplete. Review core probes and scan roots above.'
+        else echo 'Core checks ready. Use --doctor --quick to inspect main executables.'; fi
+        exit "$doctor_status"
+    fi
 fi
 # Versioned TSV. Fields are escaped by Bash and never evaluated as shell input.
 record() {
@@ -1155,6 +1159,8 @@ components() {
                 doctor_gap File "$diagnostic_format" "$item"
             fi
         fi
+        # Diagnostics only consume gaps, candidate counts and errors.
+        if ((doctor)) && [[ $kind != unknown ]]; then continue; fi
         if ((tracking)); then
             local signature=$kind
             if [[ $kind == unknown ]]; then
@@ -1418,7 +1424,11 @@ scan() {
         ((total++))
         if ((total % 100 == 0)); then echo "Scanning bundle $total..." >&2; fi
         inspect "$app"
-        if ((doctor)) && [[ $kind == unknown ]]; then doctor_main; fi
+        if ((doctor)); then
+            if [[ $kind == unknown ]]; then doctor_main; ((unknown++)); fi
+            if ((deep && !limited)); then components "$app" "$binary" "main=$kind"; fi
+            continue
+        fi
         if ((correlate)); then
             local app_label=-
             if ((named)); then app_label=$(display_text "${app##*/}"); fi
@@ -1834,8 +1844,18 @@ doctor_scan() {
     # Ordinary scan diagnostics can contain absolute paths. Emit only gap
     # records on the dedicated pipe, including for interrupted discovery.
     discover 2>/dev/null | scan 5>&1 >/dev/null 2>/dev/null |
-        /usr/bin/awk -F '\t' -v deep="$deep" -v names="$named" '
+        /usr/bin/awk -F '\t' -v deep="$deep" -v names="$named" -v env_gap="$doctor_status" '
+    function priority(scope,c) {
+        if (scope=="Main" || c=="read_error") return 1
+        if (c ~ /^(unsupported_macho|opaque|opaque_fs|opaque_no_suffix|other|state_conflict|font_config_conflict)$/) return 2
+        if (c ~ /^(saved_state_hint|emulator_state_hint|emulator_blob|trust_material|trust_store_hint|provision_hint|store_receipt_hint)$/) return 3
+        return 4
+    }
     BEGIN {
+        title[1]="Coverage gaps"
+        title[2]="Verify uncertain formats"
+        title[3]="Protect possible user data and credentials"
+        title[4]="Resource and runtime clues"
         help["wrapper"]="Verify the WrappedBundle target stays inside the bundle."
         help["declaration"]="Check Info.plist syntax and the CFBundleExecutable string."
         help["linked"]="Inspect the link target separately. The scanner skips linked bundle files."
@@ -1886,24 +1906,45 @@ doctor_scan() {
     }
     $1=="G" {
         k=$2 " / " $3
-        if (!(k in counts)) { order[++n]=k; code[k]=$3 }
+        if (!(k in counts)) {
+            code[k]=$3
+            rank[k]=priority($2,$3)
+            # Sort the bounded set of categories, never the inventory.
+            j=++n
+            while (j>1) {
+                prev=order[j-1]
+                if (rank[prev]<rank[k] || (rank[prev]==rank[k] && prev<k)) break
+                order[j]=prev
+                j--
+            }
+            order[j]=k
+        }
+        totals[rank[k]]++
         counts[k]++
         if (names && counts[k]<=3) examples[k]=examples[k] (counts[k]==1?"":", ") $4
         next
     }
     $1=="D" {
         complete=1
-        printf "\nApplications: %d | Unresolved mains: %d\n",$2,$3
-        if (deep) printf "Component candidates: %d | Unrecognized: %d | Errors: %d\n",$4,$5,$6
-        for (i=1;i<=n;i++) {
-            k=order[i]; c=code[k]
-            hint=(c in help ? help[c] : "Verify the declared main. Its format does not establish a macOS architecture.")
-            printf "%s (%d) - %s\n",k,counts[k],hint
-            if (names) printf "  Examples: %s%s\n",examples[k],(counts[k]>3?" ...":"")
+        partial=(env_gap || $3 || $6 || $7 || $8)
+        printf "\nExecutive summary | %s\n", partial?"Incomplete coverage":($5?"Advisories only":"No gaps detected")
+        printf "Applications: %d | Unresolved mains: %d\n",$2,$3
+        if (deep) {
+            printf "Component candidates: %d | Unrecognized: %d | Errors: %d\n",$4,$5,$6
+            printf "Unrecognized files by priority: %d to verify | %d to protect | %d resource clues\n",totals[2],totals[3],totals[4]
         }
-        if ($6) print "Component errors: review nested directory access and retry a narrower scope."
+        if (env_gap) print "Review environment checks and root access above."
         if ($7) print "Scan limit reached: split the scan into smaller --path scopes."
         if ($8) print "Discovery incomplete: verify root and subdirectory access."
+        if ($6) print "Component errors: review nested directory access and retry a narrower scope."
+        for (i=1;i<=n;i++) {
+            k=order[i]; c=code[k]
+            if (rank[k]!=last) printf "\n%s\n",title[rank[k]]
+            last=rank[k]
+            hint=(c in help ? help[c] : "Verify the declared main. Its format does not establish a macOS architecture.")
+            printf "%s (%d)\n  %s\n",k,counts[k],hint
+            if (names) printf "  Examples: %s%s\n",examples[k],(counts[k]>3?" ...":"")
+        }
         if (!$3 && !$5 && !$6 && !$7 && !$8) print "No classification gaps among inspected candidates."
         if (deep) print "Signature hints do not establish Intel use or justify removing files."
     }

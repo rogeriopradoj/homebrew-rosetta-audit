@@ -110,6 +110,7 @@ doctor_case() {
     [[ $result != *98765* && $result != *'private failure'* && $result != *Hidden* && $result != *09:32* && $result != *"$tmp"* ]] || return 1
     doctor_output=$result
 }
+doctor_case native 0 'Core checks ready.'
 doctor_case native 0 'Hardware: Apple silicon | Execution: native'
 doctor_case translated 0 'Execution: translated'
 doctor_case intel 1 'Own process fields: not applicable'
@@ -599,9 +600,12 @@ out=$($cli --deep --intel-only --path "$tmp/Formats.app")
 [[ $out == *'candidates=9 intel_components=1 mixed_apps=1 unrecognized=2'* ]]
 [[ $out == *'pe_dos=1 elf=1'* && $out == *'opaque=1 unsupported_macho=1 other=0'* ]]
 doctor_case native 0 'Component candidates: 9 | Unrecognized: 2 | Errors: 0' --deep --path "$tmp/Formats.app"
+[[ $doctor_output == *'Executive summary | Advisories only'*'2 to verify | 0 to protect | 0 resource clues'* ]]
 doctor_case native 0 'File / unsupported_macho (1)' --deep --path "$tmp/Formats.app"
 doctor_case native 0 'File / opaque_no_suffix (1)' --deep --path "$tmp/Formats.app"
 doctor_case native 0 'No classification gaps' --quick --path "$tmp/Formats.app"
+[[ $doctor_output == *'Executive summary | No gaps detected'* && $doctor_output != *'Unrecognized files by priority'* ]]
+doctor_case restricted 1 'Executive summary | Incomplete coverage' --quick --path "$tmp/Formats.app"
 bundle Context
 thin '\014' > "$exe"
 dir="$base/Frameworks"
@@ -1054,6 +1058,10 @@ for item in "$core/Contents/"{embedded.provisionprofile,CodeResources,_MASReceip
 done
 thin '\007' > "$core/Alt/Contents/embedded.provisionprofile"
 doctor_case hints 0 'Component candidates:' --deep --path "$review"
+[[ $doctor_output == *'Unrecognized: 33 | Errors: 0'*'13 to verify | 11 to protect | 9 resource clues'* ]]
+[[ $doctor_output == *'Verify uncertain formats'*'Protect possible user data'*'Resource and runtime clues'* ]]
+doctor_case hints 1 'Executive summary | Incomplete coverage' --deep --path "$review" --path "$tmp/Incomplete.app"
+[[ $doctor_output == *'Coverage gaps'*'Main / executable_missing'*'Verify uncertain formats'* ]]
 for hint in 'emulator_state_hint (5)' 'state_conflict (1)' 'emulator_blob (1)' \
     'provision_hint (1)' 'code_resources_hint (1)' 'store_receipt_hint (1)' \
     'trust_store_hint (1)' 'ui_font_hint (1)' 'font_config_conflict (1)' \

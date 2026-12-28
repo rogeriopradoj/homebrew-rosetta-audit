@@ -78,6 +78,19 @@ names by default. `--include-names` adds up to three shell-escaped
 basenames per category. Even a basename can identify personal data.
 The report goes to the terminal only.
 
+The executive summary appears automatically after the environment checks
+when you select a scan. **Incomplete coverage** means a core check failed,
+a main is unresolved, a scan limit was reached or discovery or reading
+failed. **Advisories only** means some component formats need review.
+**No gaps detected** applies only to the checks and candidates in scope.
+
+Start with coverage gaps. Then verify uncertain formats, protect possible
+user data and credentials, and review resource and runtime clues. The three
+file counts add up to the unrecognized subtotal. Read errors are separate.
+A conflicting signature takes priority over a possible save location.
+Preserve the file while investigating. Each section uses stable category
+order so repeated reports are easier to compare.
+
 Missing metadata, invalid executable declarations, linked files, denied
 access and missing executables need different checks. A Sparkle path
 can indicate an updater copy. Compare with the installed bundle before
