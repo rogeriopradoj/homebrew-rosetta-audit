@@ -1,8 +1,8 @@
 class RosettaAudit < Formula
   desc "Inspect macOS apps, helpers, plugins and drivers for Intel-only binaries"
   homepage "https://github.com/rogeriopradoj/homebrew-rosetta-audit"
-  url "https://github.com/rogeriopradoj/homebrew-rosetta-audit/releases/download/v0.6.0/rosetta-audit-0.6.0.tar.gz"
-  sha256 "c633f2717a57d5b09bded74f3a20694f08919b2cafe09271c720a32cc5e32680"
+  url "https://github.com/rogeriopradoj/homebrew-rosetta-audit/releases/download/v0.7.0/rosetta-audit-0.7.0.tar.gz"
+  sha256 "0f5b8ed144a9c91c4568e52777180e61decc4c7f2138dadb59ca0b699ff003b9"
   license "MIT"
 
   depends_on :macos
@@ -14,7 +14,9 @@ class RosettaAudit < Formula
 
   test do
     assert_equal "rosetta-audit #{version}", shell_output("#{bin}/rosetta-audit --version").strip
-    assert_match "--running --correlate", shell_output("#{bin}/rosetta-audit --help")
+    help = shell_output("#{bin}/rosetta-audit --help")
+    assert_match "--running --correlate", help
+    assert_match "--doctor", help
     runtime = JSON.parse((pkgshare/"runtime.schema.json").read)
     assert_equal 2, runtime.dig("properties", "schema_version", "const")
     assert_equal %w[running correlate], runtime.dig("properties", "mode", "enum")
