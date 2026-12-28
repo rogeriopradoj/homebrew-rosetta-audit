@@ -114,6 +114,10 @@ doctor_case native 1 'Custom #1: symlink skipped' --path "$tmp/loop/."
 doctor_case native 0 'Deep roots: 1 ready | 0 gaps | 0 optional absent' --path "$tmp/Hidden/Apps"
 doctor_case native 2 Usage --path
 doctor_case native 2 Usage --doctor
+doctor_case native 2 Usage --include-names
+doctor_case native 2 Usage --quick --deep
+doctor_case native 2 Usage --deep --summary
+doctor_case native 2 Usage --quick --json "$tmp/no-report"
 doctor_case native 2 Usage --json "$tmp/no-report"
 [[ ! -e $tmp/no-report ]]
 if ((EUID != 0)); then
@@ -373,6 +377,10 @@ bundle Linked
 ln -s "$tmp/Intel.app/Contents/MacOS/Main" "$exe"
 if out=$($cli --intel-only --path "$tmp"); then exit 1; else [[ $? == 1 ]]; fi
 [[ $out == *unknown=2* && $out != *Both.app* && $out == *Intel.app* ]]
+doctor_case native 1 'Main / linked (1)' --quick --path "$tmp/Linked.app"
+doctor_case native 1 'Main / text (1)' --quick --path "$tmp/Broken.app"
+doctor_case native 0 'No classification gaps' --quick --path "$tmp/Script.app"
+[[ ! -e $tmp/ran ]]
 if $cli --path "$tmp/missing" --path "$tmp/Intel.app"; then exit 1; else [[ $? == 1 ]]; fi
 if $cli --path; then exit 1; else [[ $? == 2 ]]; fi
 check_scan() {
@@ -391,6 +399,7 @@ printf '#!/bin/sh\nexit 0\n' > "$exe"
 check_scan 0 'script=1 unknown=0' --path "$tmp/Flat.app"
 echo broken > "$base/Info.plist"
 check_scan 1 'invalid CFBundleExecutable' --path "$tmp/Flat.app"
+doctor_case native 1 'Main / declaration (1)' --quick --path "$tmp/Flat.app"
 
 wrapped="$tmp/Outer.app"
 inner="$wrapped/Wrapper/Inner Name.app"
@@ -421,6 +430,9 @@ ln -sfn 'Wrapper/Inner Name.app' "$wrapped/WrappedBundle"
 check_scan 1 'invalid wrapped bundle' --path "$wrapped"
 
 bundle Incomplete
+doctor_case native 1 'Main / wrapper (1)' --quick --path "$wrapped"
+doctor_case native 1 'Main / executable_missing (1)' --quick --path "$tmp/Incomplete.app"
+doctor_case native 1 'Discovery incomplete' --quick --path "$tmp/Hidden/Missing"
 check_scan 1 'missing, unreadable or linked executable' --intel-only --path "$tmp/Incomplete.app"
 check_scan 1 'Skipped invalid root' --path "$tmp/loop/"
 check_scan 1 'Skipped invalid root' --path "$tmp/loop/././"
@@ -568,6 +580,10 @@ thin '\022' > "$base/MacOS/PowerPC"
 out=$($cli --deep --intel-only --path "$tmp/Formats.app")
 [[ $out == *'candidates=9 intel_components=1 mixed_apps=1 unrecognized=2'* ]]
 [[ $out == *'pe_dos=1 elf=1'* && $out == *'opaque=1 unsupported_macho=1 other=0'* ]]
+doctor_case native 0 'Component candidates: 9 | Unrecognized: 2 | Errors: 0' --deep --path "$tmp/Formats.app"
+doctor_case native 0 'File / unsupported_macho (1)' --deep --path "$tmp/Formats.app"
+doctor_case native 0 'File / opaque (1)' --deep --path "$tmp/Formats.app"
+doctor_case native 0 'No classification gaps' --quick --path "$tmp/Formats.app"
 bundle Context
 thin '\014' > "$exe"
 dir="$base/Frameworks"
@@ -644,6 +660,7 @@ sed 's/checked >= 30000/checked >= 1/' "$cli" > "$tmp/limited"
 chmod +x "$tmp/limited"
 cli="$tmp/limited"
 check_scan 1 'Limit reached: yes' --summary "${args[@]}"
+check_scan 1 'Scan limit reached: split the scan' --doctor --deep "${args[@]}"
 check_scan 1 'Gap: incomplete component count' --grouped "${args[@]}"
 check_scan 1 'Partial coverage' --grouped --intel-only "${args[@]}"
 cli=${1:-bin/rosetta-audit}
@@ -968,5 +985,34 @@ if [[ -n ${SCHEMA_RUBY-} ]]; then
         if [[ -n ${SCHEMA_GEMS-} ]]; then export GEM_HOME=$SCHEMA_GEMS; fi
         "$SCHEMA_RUBY" tests/validate_schema.rb "$tmp"/{move,named-move,same,partial,quick-diff,offset,default,filter,group,ctrl,named,deep,summary,empty,gap}.json "$json" "$tmp"/runtime-*.json
     )
+fi
+bundle 'Diagnosis/Sparkle/Update'
+doctor_case native 1 'Main / updater (1)' --quick --path "$tmp/Diagnosis"
+doctor_case native 1 'Examples: Update.app' --quick --include-names --path "$tmp/Diagnosis"
+mkdir -p "$tmp/Diagnosis/Hidden.app"
+doctor_case native 1 'Main / metadata_missing (1)' --quick --path "$tmp/Diagnosis"
+bundle 'Diagnosis/Container'
+thin '\014' > "$exe"
+for part in a b c d; do
+    printf '\000\000\000\000' > "$base/MacOS/$part.fs"
+done
+: > "$base/MacOS/blank"
+printf '\000\000\000\000' > "$base/MacOS/View.nib"
+thin '\007' > "$base/MacOS/Intel.fs"
+mkdir "$base/MacOS/SaveStates"
+printf '\000\000\000\000' > "$base/MacOS/SaveStates/Hidden.fs"
+doctor_case native 0 'File / saved_state_hint (1)' --deep --path "$tmp/Diagnosis/Container.app"
+doctor_case native 0 'Treat as possible user data' --deep --path "$tmp/Diagnosis/Container.app"
+mv "$base/MacOS/SaveStates/Hidden.fs" "$base/MacOS/SaveStates/state.fs"
+doctor_case native 0 'File / opaque_fs (4)' --deep --path "$tmp/Diagnosis/Container.app"
+doctor_case native 0 'Examples: a.fs, b.fs, c.fs ...' --deep --include-names --path "$tmp/Diagnosis/Container.app"
+doctor_case native 0 'File / empty (1)' --deep --path "$tmp/Diagnosis/Container.app"
+doctor_case native 0 'File / opaque_nib (1)' --deep --path "$tmp/Diagnosis/Container.app"
+check_scan 0 'intel_components=1' --deep --path "$tmp/Diagnosis/Container.app"
+if ((EUID != 0)); then
+    chmod 000 "$exe" "$base/MacOS/blank"
+    doctor_case native 1 'Main / access (1)' --quick --path "$tmp/Diagnosis/Container.app"
+    doctor_case native 1 'File / read_error (1)' --deep --path "$tmp/Diagnosis/Container.app"
+    chmod 600 "$exe" "$base/MacOS/blank"
 fi
 echo PASS

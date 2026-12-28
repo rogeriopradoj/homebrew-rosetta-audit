@@ -30,7 +30,7 @@ bin/rosetta-audit --doctor
 bin/rosetta-audit --doctor --path /Applications --path "$HOME/Applications"
 ```
 
-This standalone check reads hardware and execution signals, tests
+The default check reads hardware and execution signals, tests
 `plutil` and `file` with synthetic plist and Mach-O data, and checks
 for the optional Swift metadata tool and `pkgutil` without launching them. On confirmed
 Apple silicon it tests the process parser against the scanner's own
@@ -58,9 +58,38 @@ installation clues do not prevent architecture inspection.
 Exit 0 means the core probes passed. Exit 1 indicates a gap, including
 restricted access, conflicting signals or an Intel host where runtime
 observation does not apply. Static scanning can still work. A missing
-optional tool alone does not cause failure. Only `--path` can accompany
-`--doctor`. Other combinations exit 2. The check cannot establish Rosetta installation,
+optional tool alone does not cause failure. Unsupported combinations
+exit 2. The check cannot establish Rosetta installation,
 visibility of other processes or compatibility of any app.
+
+### Investigate classification gaps (0.7.0 development checkout)
+
+```sh
+bin/rosetta-audit --doctor --quick
+bin/rosetta-audit --doctor --deep
+bin/rosetta-audit --doctor --deep --path /Applications/Example.app --include-names
+```
+
+Add `--quick` to inspect main executables after the environment checks.
+Add `--deep` instead to include component candidates using the same
+scope, exclusions and limits as a deep scan. With either option the
+report groups gaps by cause and suggests a local check. It omits file
+names by default. `--include-names` adds up to three shell-escaped
+basenames per category. Even a basename can identify personal data.
+The report goes to the terminal only.
+
+Missing metadata, invalid executable declarations, linked files, denied
+access and missing executables need different checks. A Sparkle path
+can indicate an updater copy. Compare with the installed bundle before
+drawing conclusions. No diagnostic establishes that a copy is disposable.
+
+Unrecognized component counts are broken down by signature and context.
+For example, opaque `.fs` files under a save-states folder may contain
+user progress. Preserve them and verify backup support with the host.
+File suffixes never override a recognized Mach-O header. Resource hints
+do not establish CPU architecture. Read errors, skipped roots, unresolved
+mains and scan limits give exit 1. Unrecognized component formats alone
+are advisory. Existing scan totals, snapshots and export formats are unchanged.
 
 ### Running processes (0.6.0 or later)
 

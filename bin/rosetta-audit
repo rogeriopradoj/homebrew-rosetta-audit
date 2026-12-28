@@ -10,9 +10,11 @@ usage() {
        rosetta-audit [scan options] [--json FILE] [--markdown FILE] [--include-names]
        rosetta-audit --running [--grouped] [--include-names | --summary] [--samples N] [--interval SEC]
        rosetta-audit --running --correlate [--path DIR]... [--include-names | --summary] [--samples N] [--interval SEC]
-       rosetta-audit --doctor [--path DIR]...
+       rosetta-audit --doctor [--quick | --deep] [--path DIR]... [--include-names]
        rosetta-audit --help | --version
 --doctor checks tools and root access without inspecting applications.
+Add --quick or --deep to diagnose unresolved mains or embedded files.
+Only --include-names adds example basenames to the diagnostic.
 Repeat --path to replace default scan roots. Custom paths are numbered.
 --running defaults to one sample. Use --samples 1-3600. For repeated readings,
 --interval sets the pause in seconds (1-3600, default 1).
@@ -112,7 +114,14 @@ doctor_root() {
     case "$state/$3" in
         ready/*) ready=$((ready+1)) ;;
         absent/optional) absent=$((absent+1)) ;;
-        *) gaps=$((gaps+1)) ;;
+        *)
+            gaps=$((gaps+1))
+            case $state in
+                absent|'not a directory') echo '    Check the selected directory and retry with --path.' ;;
+                'symlink skipped'|'filesystem root rejected') echo '    Select a direct, trusted subdirectory.' ;;
+                'parent inaccessible'|'search denied') echo '    Check traversal access on this directory and its parents.' ;;
+                *) echo '    Review read and search access in the current terminal.' ;;
+            esac ;;
     esac
 }
 
@@ -129,7 +138,7 @@ doctor_coverage() {
         if [[ -n ${HOME-} ]]; then doctor_root "$HOME/Applications" 'User Applications' optional; fi
     fi
     printf 'Quick and correlation roots: %d ready | %d gaps | %d optional absent\n' "$ready" "$gaps" "$absent"
-    if ((!${#roots[@]})); then
+    if ((!quick && !${#roots[@]})); then
         for dir in "${deep_locations[@]}"; do
             case $dir in
                 /Library/Audio/Plug-Ins|/Library/Extensions|/Library/DriverExtensions|/Library/PrivilegedHelperTools|"/Library/Internet Plug-Ins")
@@ -139,9 +148,9 @@ doctor_coverage() {
             doctor_root "$dir" "$label" optional
         done
     fi
-    printf 'Deep roots: %d ready | %d gaps | %d optional absent\n' "$ready" "$gaps" "$absent"
+    if ((!quick)); then printf 'Deep roots: %d ready | %d gaps | %d optional absent\n' "$ready" "$gaps" "$absent"; fi
     echo 'Optional installation clues'
-    if doctor_probe receipts 2>/dev/null; then echo '  pkgutil: present'; else echo '  pkgutil: unavailable'; fi
+    if doctor_probe receipts 2>/dev/null; then echo '  pkgutil: present'; else echo '  pkgutil: unavailable. Verify installer origin with the publisher.'; fi
     for dir in "${cask_locations[@]}"; do
         case $dir in
             /opt/homebrew/Caskroom) label='Apple silicon prefix' ;;
@@ -150,6 +159,7 @@ doctor_coverage() {
         esac
         state=$(directory_state "$dir")
         printf '  Caskroom (%s): %s\n' "$label" "$state"
+        case $state in ready|absent) ;; *) echo '    Check the Caskroom location and read access before relying on cask matches.' ;; esac
     done
     echo 'Root access does not guarantee access to nested files. No permissions changed.'
     ((gaps == 0))
@@ -202,6 +212,7 @@ doctor_report() {
     printf 'Static probes | Plist extraction: %s | Mach-O detection: %s\n' "$plist" "$macho"
     printf 'Runtime probe | Own process fields: %s\n' "$process"
     printf 'Optional Swift metadata tool: %s\n' "$swift"
+    if [[ $swift == unavailable ]]; then echo '  Verify Swift dependencies with the publisher before assuming a system alternative.'; fi
     doctor_coverage || status=1
     if [[ $plist != ready || $macho != ready ]]; then
         echo 'Static checks incomplete. Review plutil and file support.'
@@ -543,7 +554,7 @@ if ((running)); then
 else
     ((correlate || samples || interval)) && invalid
     ((grouped)) && deep=1
-    (( named && (!exporting || summary) )) && invalid
+    (( named && ((!exporting && !doctor) || summary) )) && invalid
 fi
 (( exporting && details )) && invalid
 if ((exporting && tracking)) && { [[ -n $snapshot ]] || ((intel || grouped || summary)); }; then invalid; fi
@@ -556,10 +567,12 @@ if ((details || doctor)) && [[ -n ${ROSETTA_AUDIT_CASKROOM-} ]]; then
     [[ $ROSETTA_AUDIT_CASKROOM == /* && ${ROSETTA_AUDIT_CASKROOM##*/} == Caskroom ]] ||
         { echo 'Expected an absolute path ending in /Caskroom' >&2; exit 2; }
 fi
+doctor_status=0
 if ((doctor)); then
-    ((quick || deep || intel || research || summary || exporting || tracking || running)) && invalid
-    doctor_report
-    exit $?
+    ((grouped || intel || research || summary || exporting || tracking || running)) && invalid
+    ((named && !quick && !deep)) && invalid
+    doctor_report || doctor_status=1
+    if ((!quick && !deep)); then exit "$doctor_status"; fi
 fi
 # Versioned TSV. Fields are escaped by Bash and never evaluated as shell input.
 record() {
@@ -749,10 +762,10 @@ brew=$(type -P brew || echo 'not found on PATH')
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 arm=$(sysctl -n hw.optional.arm64 2>/dev/null || echo unknown)
 translated=$(sysctl -n sysctl.proc_translated 2>/dev/null || echo unknown)
-if ((!exporting && !correlate)); then
+if ((!exporting && !correlate && !doctor)); then
     printf 'Hardware ARM64=%s  Process=%s  Translated=%s  Homebrew=%q\n' "$arm" "$(uname -m)" "$translated" "$brew"
 fi
-if ((!exporting && !correlate)) && [[ $arm == 0 ]]; then
+if ((!exporting && !correlate && !doctor)) && [[ $arm == 0 ]]; then
     echo 'Intel Mac: Rosetta migration applies to Apple silicon.'
 fi
 if ((${#roots[@]} == 0)); then
@@ -764,6 +777,33 @@ if ((${#roots[@]} == 0)); then
         done
     fi
 fi
+
+# FD 5 carries only fixed diagnostic categories and optional escaped basenames.
+doctor_gap() {
+    local label=-
+    if ((named)); then printf -v label '%q' "${3##*/}"; fi
+    printf 'G\t%s\t%s\t%s\n' "$1" "$2" "$label" >&5 || exit 2
+}
+
+doctor_main() {
+    local gap
+    case $reason in
+        'invalid wrapped bundle') gap=wrapper ;;
+        'invalid CFBundleExecutable') gap=declaration ;;
+        'missing or linked bundle metadata')
+            if [[ -L $app/Contents || -L $plist ]]; then gap=linked
+            elif [[ ! -x $app || ( -d $app/Contents && ! -x $app/Contents ) || ( -f $plist && ! -r $plist ) ]]; then gap=access
+            else gap=metadata_missing; fi ;;
+        'missing, unreadable or linked executable')
+            if [[ -L ${binary%/*} || -L $binary ]]; then gap=linked
+            elif [[ ( -d ${binary%/*} && ! -x ${binary%/*} ) || ( -f $binary && ! -r $binary ) ]]; then gap=access
+            elif [[ $app == *[Ss]parkle* ]]; then gap=updater
+            else gap=executable_missing; fi ;;
+        'unrecognized format') gap=$diagnostic_format ;;
+        *) gap=read_error ;;
+    esac
+    doctor_gap Main "$gap" "$app"
+}
 
 inspect() {
     local base_dir='' base=$1/Contents target inner
@@ -832,6 +872,26 @@ classify() {
         *text*|XML\ *|JSON\ *|HTML\ *|*source*|*program\ data*) format=text ;;
         data|empty) format=opaque ;;
     esac
+    if ((doctor)) && [[ $kind == unknown ]]; then
+        diagnostic_format=$format
+        case $info in
+            empty) diagnostic_format=empty ;;
+            data)
+                # Suffixes refine review hints only, never architecture.
+                case $1 in
+                    */[Ss]ave[Ss]tates/*.fs) diagnostic_format=saved_state_hint ;;
+                    *.fs) diagnostic_format=opaque_fs ;;
+                    *.nib) diagnostic_format=opaque_nib ;;
+                    *.tlb|*.olb) diagnostic_format=opaque_library ;;
+                esac ;;
+            Mac\ OS\ X\ bill\ of\ materials*) diagnostic_format=catalog ;;
+            TrueType\ Font*|OpenType\ font*) diagnostic_format=font ;;
+            RIFF*|IFF\ data*|ISO\ Media*|PDF\ document*) diagnostic_format=container ;;
+            MetalLib*) diagnostic_format=metal ;;
+            Java\ module\ image*) diagnostic_format=java ;;
+            QEMU\ QCOW*|Linux\ kernel*) diagnostic_format=guest ;;
+        esac
+    fi
 }
 
 # Match the recorded destination, never just an app name. Do not run brew.
@@ -1040,6 +1100,12 @@ components() {
             classify "$item"
         fi
         if ((correlate)); then printf 'C\t%q\t%s\t%q\n' "$item" "$kind" "$owner" >&5; fi
+        if ((doctor)) && [[ $kind == unknown ]]; then
+            if [[ $reason != 'unrecognized format' ]]; then doctor_gap File read_error "$item"
+            elif [[ $format == opaque || $format == unsupported_macho || $format == other ]]; then
+                doctor_gap File "$diagnostic_format" "$item"
+            fi
+        fi
         if ((tracking)); then
             local signature=$kind
             if [[ $kind == unknown ]]; then
@@ -1261,6 +1327,7 @@ migration_summary() {
 }
 
 scan() {
+    local diagnostic_format=other
     local prior_hits prior_high prior_medium prior_low lead_fields=()
     local same_product=0 alternatives=0 unmatched=0
     local builtin_count=0 web_count=0 lead_high=0 lead_medium=0 lead_low=0 lead_none=0
@@ -1302,6 +1369,7 @@ scan() {
         ((total++))
         if ((total % 100 == 0)); then echo "Scanning bundle $total..." >&2; fi
         inspect "$app"
+        if ((doctor)) && [[ $kind == unknown ]]; then doctor_main; fi
         if ((correlate)); then
             local app_label=-
             if ((named)); then app_label=$(display_text "${app##*/}"); fi
@@ -1364,6 +1432,9 @@ scan() {
         echo "Context high=$high medium=$medium low=$low (evidence for an ARM alternative, not runtime use)"
         echo "Formats arm_capable=$arm_capable scripts=$component_scripts pe_dos=$pe_dos elf=$elf media=$media text=$texts metadata=$metadata_files archives=$archives bytecode=$bytecode"
         echo "Unrecognized opaque=$opaque unsupported_macho=$unsupported other=$unclassified"
+    fi
+    if ((doctor)); then
+        printf 'D\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n' "$total" "$unknown" "$checked" "$other" "$errors" "$limited" "$discovery_error" >&5 || exit 2
     fi
     if ((exporting)); then report_totals; fi
     if ((tracking)); then
@@ -1710,7 +1781,75 @@ export_scan() {
     exit "$rc"
 }
 
+doctor_scan() {
+    # Ordinary scan diagnostics can contain absolute paths. Emit only gap
+    # records on the dedicated pipe, including for interrupted discovery.
+    discover 2>/dev/null | scan 5>&1 >/dev/null 2>/dev/null |
+        /usr/bin/awk -F '\t' -v deep="$deep" -v names="$named" '
+    BEGIN {
+        help["wrapper"]="Verify the WrappedBundle target stays inside the bundle."
+        help["declaration"]="Check Info.plist syntax and the CFBundleExecutable string."
+        help["linked"]="Inspect the link target separately. The scanner skips linked bundle files."
+        help["metadata_missing"]="Check for Info.plist and a complete application bundle."
+        help["access"]="Check directory traversal and file read permissions for the current user."
+        help["updater"]="Missing executable in a Sparkle path. Compare with the installed copy after the update finishes."
+        help["executable_missing"]="Compare CFBundleExecutable with the files under Contents/MacOS or Resources."
+        help["read_error"]="Check read access and whether the file changed during inspection. Retry with --path."
+        help["unsupported_macho"]="Verify CPU slices and supported architectures with the publisher."
+        help["empty"]="Check whether a zero-byte file is an intentional placeholder or incomplete."
+        help["opaque"]="No recognized signature. Check the owning application and published file format."
+        help["saved_state_hint"]="Opaque .fs under a save-states folder. Treat as possible user data. Check backup and migration support in the host app."
+        help["opaque_fs"]="Opaque .fs file. Verify its role with the owning app. The suffix alone is ambiguous."
+        help["opaque_nib"]="Possible interface resource. Verify the .nib against the bundle layout."
+        help["opaque_library"]="Possible type library. Check the host application and its platform requirements."
+        help["catalog"]="Bill of materials signature. Check whether this is a compiled resource catalog."
+        help["font"]="Font signature. Check the host executable separately."
+        help["container"]="Media or document container signature. Check the reader or codec separately."
+        help["metal"]="Metal library signature. Verify GPU requirements separately from host CPU support."
+        help["java"]="Java module image signature. Check the bundled JVM executable."
+        help["guest"]="Possible guest image. Check the virtualization host and guest requirements separately."
+        help["pe_dos"]="Windows or DOS signature. Check whether the declared main should be a macOS launcher."
+        help["elf"]="ELF signature. Check the target platform and the macOS launcher."
+        help["text"]="Text signature. Verify the executable declaration and any required script interpreter."
+        help["bytecode"]="Bytecode signature. Identify the runtime and inspect its native executable."
+        help["archive"]="Archive signature. Check for an intact installed bundle with the publisher."
+        help["media"]="Media signature. Check whether the executable declaration points at a resource."
+        help["metadata"]="Metadata signature. Verify the declared executable against the intended launcher."
+        help["other"]="Other signature. Confirm the format with the owner before inferring CPU support."
+    }
+    $1=="G" {
+        k=$2 " / " $3
+        if (!(k in counts)) { order[++n]=k; code[k]=$3 }
+        counts[k]++
+        if (names && counts[k]<=3) examples[k]=examples[k] (counts[k]==1?"":", ") $4
+        next
+    }
+    $1=="D" {
+        complete=1
+        printf "\nApplications: %d | Unresolved mains: %d\n",$2,$3
+        if (deep) printf "Component candidates: %d | Unrecognized: %d | Errors: %d\n",$4,$5,$6
+        for (i=1;i<=n;i++) {
+            k=order[i]; c=code[k]
+            hint=(c in help ? help[c] : "Verify the declared main. Its format does not establish a macOS architecture.")
+            printf "%s (%d) - %s\n",k,counts[k],hint
+            if (names) printf "  Examples: %s%s\n",examples[k],(counts[k]>3?" ...":"")
+        }
+        if ($6) print "Component errors: review nested directory access and retry a narrower scope."
+        if ($7) print "Scan limit reached: split the scan into smaller --path scopes."
+        if ($8) print "Discovery incomplete: verify root and subdirectory access."
+        if (!$3 && !$5 && !$6 && !$7 && !$8) print "No classification gaps among inspected candidates."
+        if (deep) print "Signature hints do not establish Intel use or justify removing files."
+    }
+    END { if (!complete) { print "Diagnostic scan incomplete."; exit 2 } }'
+}
+
 set -o pipefail
+if ((doctor)); then
+    rc=0
+    doctor_scan || rc=$?
+    ((rc > doctor_status)) && doctor_status=$rc
+    exit "$doctor_status"
+fi
 if ((exporting)); then export_scan; fi
 if ((correlate)); then running_report; exit $?; fi
 if ((deep)); then

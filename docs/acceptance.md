@@ -2,7 +2,7 @@
 
 ## Environment checks
 
-- Keep `--doctor` standalone, offline and read-only. Test static tools
+- Keep plain `--doctor` offline and read-only, without an inventory scan. Test static tools
   with synthetic inputs and the runtime parser with the current PID only.
   Never print identifiers, executable paths or raw probe errors.
 - Cover native and translated Apple silicon, Intel, conflicting and
@@ -18,6 +18,14 @@
 - Return 1 when core coverage is incomplete and 2 for unsupported options.
   Recheck the installed release against the checkout for static regressions.
   Keep the schema v1, schema v2 and RA1 contracts intact.
+- Only explicit `--doctor --quick` or `--doctor --deep` inspects bundles.
+  Match existing discovery and scan limits. Suppress raw scan output
+  and paths. Require opt-in for up to three escaped basenames per group.
+- Distinguish declaration, metadata, wrapper, link, access, missing-main
+  and updater clues. Reconcile file hints with the unrecognized subtotal
+  separately from read errors. Cover opaque data, possible user state,
+  empty files, unsupported Mach-O and Intel binaries with misleading
+  suffixes. Do not infer removability, translation or architecture from paths.
 
 ## Runtime observation
 

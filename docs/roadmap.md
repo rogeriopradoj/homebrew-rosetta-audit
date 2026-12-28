@@ -28,6 +28,8 @@
   for default or explicit scopes and separate optional Swift and
   installation evidence from core coverage. Validate permission gaps
   with synthetic fixtures and never modify permissions during diagnosis.
+  Add opt-in quick and deep gap reports with cause-specific guidance,
+  privacy-preserving examples and conservative handling of possible user data.
 - 1.0.0 — Review coverage, support and maintenance needs.
 
 ## Release checklist
