@@ -887,6 +887,8 @@ classify() {
             Mac\ OS\ X\ bill\ of\ materials*) diagnostic_format=catalog ;;
             TrueType\ Font*|OpenType\ font*) diagnostic_format=font ;;
             RIFF*|IFF\ data*|ISO\ Media*|PDF\ document*) diagnostic_format=container ;;
+            raw\ G3\ \(Group\ 3\)\ FAX*)
+                if [[ $1 == */lib/fontconfig.bfc ]]; then diagnostic_format=font_config_conflict; fi ;;
             IPS\ patch\ file*) diagnostic_format='patch' ;;
             Certificate|Certificate,\ Version*|PEM\ certificate*|Java\ KeyStore*) diagnostic_format=trust_material ;;
             Generic\ INItialization*) diagnostic_format=config ;;
@@ -1107,6 +1109,15 @@ doctor_component_hint() {
             esac ;;
     esac
     if [[ $diagnostic_format == opaque ]]; then
+        # Conventional locations are clues only. Never parse private metadata.
+        case $path in
+            */Contents/embedded.provisionprofile) diagnostic_format=provision_hint; return ;;
+            */Contents/CodeResources) diagnostic_format=code_resources_hint; return ;;
+            */Contents/_MASReceipt/receipt) diagnostic_format=store_receipt_hint; return ;;
+            */lib/security/cacerts) diagnostic_format=trust_store_hint; return ;;
+            */ui/*.fnt)
+                if [[ ${dir##*/} == ui ]]; then diagnostic_format=ui_font_hint; return; fi ;;
+        esac
         case ${path##*/} in
             *.tflite) diagnostic_format=model_hint ;;
             *.dat|*.bin|*.tbl) diagnostic_format=generic_data ;;
@@ -1842,6 +1853,12 @@ doctor_scan() {
         help["emulator_blob"]="Binary file in emulator data. Check the emulator documentation before migration."
         help["model_hint"]="Possible .tflite model. Check the host inference runtime separately."
         help["generic_data"]="Generic binary or table suffix. Check the bundle manifest for its purpose."
+        help["provision_hint"]="Possible embedded provisioning profile. Keep it private and verify signing with the publisher."
+        help["code_resources_hint"]="Possible bundle signing resource. Verify its role with the publisher before migration."
+        help["store_receipt_hint"]="Possible Mac App Store receipt. Keep it private and check purchase history separately."
+        help["trust_store_hint"]="Possible runtime trust store. Keep it private and check the runtime vendor migration guidance."
+        help["ui_font_hint"]="Possible UI font resource. Check the host font loader separately."
+        help["font_config_conflict"]="G3 fax signature conflicts with a runtime font configuration path. Verify the format with the runtime vendor."
         help["opaque_no_suffix"]="No signature or filename suffix. Verify the file against the publisher bundle manifest."
         help["patch"]="IPS patch signature. Verify the intended target with the host."
         help["trust_material"]="Certificate or keystore signature. Keep contents private and check the host trust requirements."

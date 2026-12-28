@@ -81,6 +81,7 @@ doctor_listing() {
 # Keep signature tests independent of the system magic database.
 doctor_file() {
     case $scenario/${1##*/} in
+        hints/fontconfig.bfc) echo 'raw G3 (Group 3) FAX' ;;
         hints/Conflict.net) echo 'Unexpected signature' ;;
         hints/Store) echo 'Java KeyStore' ;;
         hints/Metadata) echo 'Apple Desktop Services Store' ;;
@@ -106,7 +107,8 @@ doctor_case() {
     result=$(export scenario tmp; HOME="$tmp/Hidden" ROSETTA_AUDIT_CASKROOM="$tmp/Hidden/Caskroom" \
         /bin/bash "$tmp/doctor-cli" --doctor "$@" 2>&1) || rc=$?
     [[ $rc == "$expected" && $result == *"$pattern"* ]]
-    [[ $result != *98765* && $result != *'private failure'* && $result != *Hidden* && $result != *09:32* && $result != *"$tmp"* ]]
+    [[ $result != *98765* && $result != *'private failure'* && $result != *Hidden* && $result != *09:32* && $result != *"$tmp"* ]] || return 1
+    doctor_output=$result
 }
 doctor_case native 0 'Hardware: Apple silicon | Execution: native'
 doctor_case translated 0 'Execution: translated'
@@ -1043,11 +1045,22 @@ for item in "$core/data/"{a.nvmem,b.nvmem2,c.eeprom,d.net,Conflict.net,e.bin} \
     printf '\000\000\000\000' > "$item"
 done
 thin '\007' > "$core/data/Intel.net"
-for hint in 'emulator_state_hint (5)' 'state_conflict (1)' 'emulator_blob (1)' \
-    'opaque (2)' 'trust_material (2)' 'patch (1)' 'config (1)' \
-    'finder (1)' 'dataset (1)' 'debug_hint (1)' 'other (1)' \
-    'model_hint (1)' 'generic_data (1)' 'opaque_no_suffix (2)'; do
-    doctor_case hints 0 "File / $hint" --deep --path "$review"
+# Only matching locations inside the owner should trigger resource hints.
+mkdir -p "$core/Contents/_MASReceipt" "$core/lib/security" "$core/ui" "$core/Alt/Contents"
+for item in "$core/Contents/"{embedded.provisionprofile,CodeResources,_MASReceipt/receipt} \
+    "$core/"{lib/security/cacerts,ui/font.fnt,lib/fontconfig.bfc} \
+    "$core/"{embedded.provisionprofile,CodeResources,receipt,cacerts,font.fnt,fontconfig.bfc}; do
+    printf '\000\000\000\000' > "$item"
 done
-check_scan 0 'intel_components=1' --deep --path "$review"
+thin '\007' > "$core/Alt/Contents/embedded.provisionprofile"
+doctor_case hints 0 'Component candidates:' --deep --path "$review"
+for hint in 'emulator_state_hint (5)' 'state_conflict (1)' 'emulator_blob (1)' \
+    'provision_hint (1)' 'code_resources_hint (1)' 'store_receipt_hint (1)' \
+    'trust_store_hint (1)' 'ui_font_hint (1)' 'font_config_conflict (1)' \
+    'opaque (4)' 'trust_material (2)' 'patch (1)' 'config (1)' \
+    'finder (1)' 'dataset (1)' 'debug_hint (1)' 'other (2)' \
+    'model_hint (1)' 'generic_data (1)' 'opaque_no_suffix (5)'; do
+    [[ $doctor_output == *"File / $hint"* ]] || { echo "Missing doctor hint: $hint" >&2; exit 1; }
+done
+check_scan 0 'intel_components=2' --deep --path "$review"
 echo PASS

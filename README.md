@@ -90,7 +90,11 @@ In deep diagnostics, emulator hints require a matching folder inside the
 owner and a matching suffix (such as `.net` in `emulator/Core/data` or
 `.srm` in `emulator/Core/saves`). A conflicting signature gets a separate
 warning. Preserve possible saves until the host confirms their role.
-Keep certificate and keystore contents private. Files without a signature
+Keep certificates, trust stores, embedded provisioning profiles and store
+receipts private. Bundle locations can suggest signing resources or receipts.
+These hints do not validate signatures, purchases or installation sources.
+A G3 fax signature at `lib/fontconfig.bfc` requires manual review with the
+runtime vendor. Files without a signature
 or suffix still need manual review against the publisher’s manifest.
 File suffixes never override a recognized Mach-O header. Resource hints
 do not establish CPU architecture. Read errors, skipped roots, unresolved
