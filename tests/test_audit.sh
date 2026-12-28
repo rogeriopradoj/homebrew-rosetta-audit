@@ -78,11 +78,27 @@ doctor_listing() {
     [[ $scenario != listing-denied ]] || return 1
     /bin/ls "$@"
 }
-declare -f doctor_probe doctor_listing > "$tmp/doctor-cli"
+# Keep signature tests independent of the system magic database.
+doctor_file() {
+    case $scenario/${1##*/} in
+        hints/Conflict.net) echo 'Unexpected signature' ;;
+        hints/Store) echo 'Java KeyStore' ;;
+        hints/Metadata) echo 'Apple Desktop Services Store' ;;
+        hints/Array) echo 'Hierarchical Data Format' ;;
+        hints/Symbols) echo 'Microsoft Roslyn C' ;;
+        hints/Unknown.xyz) echo 'Unexpected signature' ;;
+        hints/Hidden.pem) echo 'Certificate, Version=3' ;;
+        hints/Demo.ips) echo 'IPS patch file' ;;
+        hints/Demo.ini) echo 'Generic INItialization configuration' ;;
+        *) /usr/bin/file -b - ;;
+    esac
+}
+declare -f doctor_probe doctor_listing doctor_file > "$tmp/doctor-cli"
 mkdir -p "$tmp/Hidden/Apps" "$tmp/Hidden/Tools" "$tmp/Hidden/Caskroom"
 # shellcheck disable=SC2016
 sed -e 's/^doctor_probe() {/unused_probe() {/' -e 's|^application_root=/Applications|application_root="$HOME/Apps"|' \
     -e 's|^deep_locations=(/Library/.*|deep_locations=("$HOME/Tools")|' \
+    -e 's|info=$(file -b -|info=$(doctor_file "$1"|' \
     -e 's|/bin/ls -f |doctor_listing -f |' "$cli" >> "$tmp/doctor-cli"
 doctor_case() {
     local scenario=$1 expected=$2 pattern=$3 rc=0 result
@@ -582,7 +598,7 @@ out=$($cli --deep --intel-only --path "$tmp/Formats.app")
 [[ $out == *'pe_dos=1 elf=1'* && $out == *'opaque=1 unsupported_macho=1 other=0'* ]]
 doctor_case native 0 'Component candidates: 9 | Unrecognized: 2 | Errors: 0' --deep --path "$tmp/Formats.app"
 doctor_case native 0 'File / unsupported_macho (1)' --deep --path "$tmp/Formats.app"
-doctor_case native 0 'File / opaque (1)' --deep --path "$tmp/Formats.app"
+doctor_case native 0 'File / opaque_no_suffix (1)' --deep --path "$tmp/Formats.app"
 doctor_case native 0 'No classification gaps' --quick --path "$tmp/Formats.app"
 bundle Context
 thin '\014' > "$exe"
@@ -1015,4 +1031,23 @@ if ((EUID != 0)); then
     doctor_case native 1 'File / read_error (1)' --deep --path "$tmp/Diagnosis/Container.app"
     chmod 600 "$exe" "$base/MacOS/blank"
 fi
+# A parent named emulator must not supply context to the bundle.
+bundle 'emulator/Review'
+thin '\014' > "$exe"
+review="$tmp/emulator/Review.app"
+core="$base/MacOS/Emulator/Core"
+mkdir -p "$core/data" "$core/saves" "$base/MacOS/data"
+for item in "$core/data/"{a.nvmem,b.nvmem2,c.eeprom,d.net,Conflict.net,e.bin} \
+    "$core/saves/f.srm" "$core/Outside.net" "$base/MacOS/data/Outside.net" \
+    "$core/"{Hidden.pem,Demo.ips,Demo.ini,Model.tflite,Table.dat,Hidden,.Hidden,Store,Metadata,Array,Symbols,Unknown.xyz}; do
+    printf '\000\000\000\000' > "$item"
+done
+thin '\007' > "$core/data/Intel.net"
+for hint in 'emulator_state_hint (5)' 'state_conflict (1)' 'emulator_blob (1)' \
+    'opaque (2)' 'trust_material (2)' 'patch (1)' 'config (1)' \
+    'finder (1)' 'dataset (1)' 'debug_hint (1)' 'other (1)' \
+    'model_hint (1)' 'generic_data (1)' 'opaque_no_suffix (2)'; do
+    doctor_case hints 0 "File / $hint" --deep --path "$review"
+done
+check_scan 0 'intel_components=1' --deep --path "$review"
 echo PASS

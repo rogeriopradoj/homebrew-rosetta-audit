@@ -887,6 +887,12 @@ classify() {
             Mac\ OS\ X\ bill\ of\ materials*) diagnostic_format=catalog ;;
             TrueType\ Font*|OpenType\ font*) diagnostic_format=font ;;
             RIFF*|IFF\ data*|ISO\ Media*|PDF\ document*) diagnostic_format=container ;;
+            IPS\ patch\ file*) diagnostic_format='patch' ;;
+            Certificate|Certificate,\ Version*|PEM\ certificate*|Java\ KeyStore*) diagnostic_format=trust_material ;;
+            Generic\ INItialization*) diagnostic_format=config ;;
+            Apple\ Desktop\ Services\ Store*) diagnostic_format=finder ;;
+            Hierarchical\ Data\ Format*) diagnostic_format=dataset ;;
+            Microsoft\ Roslyn*) diagnostic_format=debug_hint ;;
             MetalLib*) diagnostic_format=metal ;;
             Java\ module\ image*) diagnostic_format=java ;;
             QEMU\ QCOW*|Linux\ kernel*) diagnostic_format=guest ;;
@@ -1079,6 +1085,37 @@ context_for() {
     fi
 }
 
+# Refine unresolved components only. Ignore directories above the scan owner.
+doctor_component_hint() {
+    local path=/${2#"$1"/} dir
+    dir=${path%/*}
+    case $diagnostic_format in
+        opaque|other) ;;
+        *) return ;;
+    esac
+    case $path in
+        */[Ee]mulator/*)
+            case ${dir##*/}/${path##*/} in
+                [Dd]ata/*.nvmem|[Dd]ata/*.nvmem2|[Dd]ata/*.eeprom|[Dd]ata/*.net|[Ss]aves/*.srm|[Ss]ave[Ss]tates/*.fs)
+                    if [[ $diagnostic_format == other ]]; then
+                        diagnostic_format=state_conflict
+                    else
+                        diagnostic_format=emulator_state_hint
+                    fi ;;
+                [Dd]ata/*.bin)
+                    if [[ $diagnostic_format == opaque ]]; then diagnostic_format=emulator_blob; fi ;;
+            esac ;;
+    esac
+    if [[ $diagnostic_format == opaque ]]; then
+        case ${path##*/} in
+            *.tflite) diagnostic_format=model_hint ;;
+            *.dat|*.bin|*.tbl) diagnostic_format=generic_data ;;
+            ?*.*) ;;
+            *) diagnostic_format=opaque_no_suffix ;;
+        esac
+    fi
+}
+
 components() {
     local before=$hits h=$high m=$medium l=$low prior_errors=$errors
     local confidence evidence swift_host='' swift_imports=''
@@ -1103,6 +1140,7 @@ components() {
         if ((doctor)) && [[ $kind == unknown ]]; then
             if [[ $reason != 'unrecognized format' ]]; then doctor_gap File read_error "$item"
             elif [[ $format == opaque || $format == unsupported_macho || $format == other ]]; then
+                doctor_component_hint "$owner" "$item"
                 doctor_gap File "$diagnostic_format" "$item"
             fi
         fi
@@ -1799,6 +1837,18 @@ doctor_scan() {
         help["empty"]="Check whether a zero-byte file is an intentional placeholder or incomplete."
         help["opaque"]="No recognized signature. Check the owning application and published file format."
         help["saved_state_hint"]="Opaque .fs under a save-states folder. Treat as possible user data. Check backup and migration support in the host app."
+        help["emulator_state_hint"]="Possible emulator state in a data or saves folder. Preserve it and verify backup support with the host."
+        help["state_conflict"]="Signature differs from the emulator state hint. Preserve possible user data and verify its role with the host."
+        help["emulator_blob"]="Binary file in emulator data. Check the emulator documentation before migration."
+        help["model_hint"]="Possible .tflite model. Check the host inference runtime separately."
+        help["generic_data"]="Generic binary or table suffix. Check the bundle manifest for its purpose."
+        help["opaque_no_suffix"]="No signature or filename suffix. Verify the file against the publisher bundle manifest."
+        help["patch"]="IPS patch signature. Verify the intended target with the host."
+        help["trust_material"]="Certificate or keystore signature. Keep contents private and check the host trust requirements."
+        help["config"]="Configuration signature. Check which settings the host can migrate."
+        help["finder"]="Finder metadata signature. Review the enclosing bundle separately."
+        help["dataset"]="Hierarchical dataset signature. Verify the reader and its native libraries."
+        help["debug_hint"]="Possible compiler metadata. Verify the associated executable separately."
         help["opaque_fs"]="Opaque .fs file. Verify its role with the owning app. The suffix alone is ambiguous."
         help["opaque_nib"]="Possible interface resource. Verify the .nib against the bundle layout."
         help["opaque_library"]="Possible type library. Check the host application and its platform requirements."

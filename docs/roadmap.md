@@ -30,6 +30,8 @@
   with synthetic fixtures and never modify permissions during diagnosis.
   Add opt-in quick and deep gap reports with cause-specific guidance,
   privacy-preserving examples and conservative handling of possible user data.
+  Separate conflicting emulator state clues from opaque data and
+  provide guidance for configuration, patch and trust resources.
 - 1.0.0 — Review coverage, support and maintenance needs.
 
 ## Release checklist

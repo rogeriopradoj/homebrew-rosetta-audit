@@ -86,6 +86,12 @@ drawing conclusions. No diagnostic establishes that a copy is disposable.
 Unrecognized component counts are broken down by signature and context.
 For example, opaque `.fs` files under a save-states folder may contain
 user progress. Preserve them and verify backup support with the host.
+In deep diagnostics, emulator hints require a matching folder inside the
+owner and a matching suffix (such as `.net` in `emulator/Core/data` or
+`.srm` in `emulator/Core/saves`). A conflicting signature gets a separate
+warning. Preserve possible saves until the host confirms their role.
+Keep certificate and keystore contents private. Files without a signature
+or suffix still need manual review against the publisher’s manifest.
 File suffixes never override a recognized Mach-O header. Resource hints
 do not establish CPU architecture. Read errors, skipped roots, unresolved
 mains and scan limits give exit 1. Unrecognized component formats alone

@@ -24,6 +24,8 @@
 - Distinguish declaration, metadata, wrapper, link, access, missing-main
   and updater clues. Reconcile file hints with the unrecognized subtotal
   separately from read errors. Cover opaque data, possible user state,
+  conflicting signatures, generic data, extensionless files, private trust
+  material and misleading folder names above the owner. Test
   empty files, unsupported Mach-O and Intel binaries with misleading
   suffixes. Do not infer removability, translation or architecture from paths.
 
