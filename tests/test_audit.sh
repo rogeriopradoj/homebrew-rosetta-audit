@@ -45,7 +45,7 @@ bundle Script
 printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" > "$exe"
 chmod +x "$exe"
 ln -s "$tmp" "$tmp/loop"
-[[ $($cli --version) == 'rosetta-audit 0.7.0-dev' ]]
+[[ $($cli --version) == 'rosetta-audit 0.7.0' ]]
 $cli --help | grep -q Usage
 # Substitute the probe boundary only in a disposable copy.
 doctor_probe() {

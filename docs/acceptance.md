@@ -1,4 +1,4 @@
-# 0.7.0-dev acceptance gates
+# 0.7.0 acceptance gates
 
 ## Environment checks
 

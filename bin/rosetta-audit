@@ -1,7 +1,7 @@
 #!/bin/bash
 set -u
 export LC_ALL=C
-release=0.7.0-dev
+release=0.7.0
 usage() {
     echo 'Usage: rosetta-audit [--quick | --deep] [--grouped | --summary] [--intel-only] [--intel-details] [--path DIR]...
        rosetta-audit --research [--quick] [--summary | --intel-details] [--path DIR]...

@@ -23,7 +23,7 @@ bin/rosetta-audit --help
 bin/rosetta-audit --version
 ```
 
-### Check the scanner environment (0.7.0 development checkout)
+### Check the scanner environment (0.7.0 or later)
 
 ```sh
 bin/rosetta-audit --doctor
@@ -62,7 +62,7 @@ optional tool alone does not cause failure. Unsupported combinations
 exit 2. The check cannot establish Rosetta installation,
 visibility of other processes or compatibility of any app.
 
-### Investigate classification gaps (0.7.0 development checkout)
+### Investigate classification gaps (0.7.0 or later)
 
 ```sh
 bin/rosetta-audit --doctor --quick

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0 — Coverage and Support Checks
+
+- Run `--doctor` to check scanner tools, execution context, access to
+  scan roots and optional installation clues offline. The default check
+  inspects no bundles and probes only its own process on Apple silicon.
+- Add `--quick` to investigate unresolved main executables or `--deep`
+  to include component formats. Both modes prioritize coverage gaps
+  and give an executive summary with guidance for each category.
+- Review conflicting signatures and preserve possible user data.
+  Resource hints cannot establish CPU architecture or safe removal.
+  Reports stay in the terminal. Only `--include-names` shows examples,
+  limited to three escaped basenames per category.
+- Return 1 for incomplete coverage and 2 for invalid combinations.
+  Unrecognized component formats alone are advisory. Static schema v1,
+  runtime schema v2 and private RA1 snapshots retain their formats.
+
 ## 0.6.0 — Runtime Observations
 
 - Observe visible processes for the current user on Apple silicon with

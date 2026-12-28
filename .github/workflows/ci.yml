@@ -44,12 +44,28 @@ jobs:
         shell: bash
         run: |
           /bin/bash scripts/package.sh
-          base="dist/$(git rev-parse HEAD)/rosetta-audit-0.7.0-dev"
+          base="dist/$(git rev-parse HEAD)/rosetta-audit-0.7.0"
           test -s "$base.tar.gz"
           test "$(cat "$(dirname "$base")/source-commit")" = "$(git rev-parse HEAD)"
           /bin/bash scripts/check_sources.sh "$base/bin/rosetta-audit"
           diff -r docs "$base/docs"
           /bin/bash scripts/test_reports.sh "$base/bin/rosetta-audit"
+      - name: Check packaged doctor with system probes on an empty scope
+        run: |
+          cli="dist/$(git rev-parse HEAD)/rosetta-audit-0.7.0/bin/rosetta-audit"
+          scope=$(mktemp -d)
+          status=0
+          report=$("$cli" --doctor --deep --path "$scope") || status=$?
+          if [[ $(uname -m) == arm64 ]]; then
+            test "$status" -eq 0
+            grep -Fq 'Executive summary | No gaps detected' <<< "$report"
+          else
+            test "$status" -le 1
+          fi
+          grep -Fq 'Plist extraction: ready | Mach-O detection: ready' <<< "$report"
+          grep -Fq 'Custom #1: ready' <<< "$report"
+          grep -Fq 'Component candidates: 0 | Unrecognized: 0 | Errors: 0' <<< "$report"
+          if [[ $report == *"$scope"* ]]; then exit 1; fi
       - name: Check Ruby syntax
         run: |
           /usr/bin/ruby -c tests/validate_schema.rb
