@@ -8,7 +8,14 @@
 - Cover native and translated Apple silicon, Intel, conflicting and
   restricted probes, malformed process listings and failed static tools.
   Distinguish optional metadata tooling from core checks.
-- Return 1 when core coverage is incomplete and 2 for mixed options.
+- Test the same default app and Library roots as discovery, then verify
+  repeated `--path` replaces both scopes. Number custom roots without
+  disclosing paths or directory entries. Distinguish missing optional
+  defaults, missing explicit roots, symlinks and invalid directories.
+- Exercise denied read, search and parent traversal on disposable
+  fixtures as a non-root user. Report optional receipt and Caskroom
+  availability separately. Never infer nested coverage from root access.
+- Return 1 when core coverage is incomplete and 2 for unsupported options.
   Recheck the installed release against the checkout for static regressions.
   Keep the schema v1, schema v2 and RA1 contracts intact.
 

@@ -24,8 +24,10 @@
 - 0.7.0 (in development) — Coverage and support checks. Start with
   `--doctor` to check the execution environment and the scanner's core
   capabilities before inspecting any applications. Keep the check
-  independent of inventories and report formats. Next, assess coverage
-  gaps across supported environments using synthetic regression cases.
+  independent of inventories and report formats. Check audit root access
+  for default or explicit scopes and separate optional Swift and
+  installation evidence from core coverage. Validate permission gaps
+  with synthetic fixtures and never modify permissions during diagnosis.
 - 1.0.0 — Review coverage, support and maintenance needs.
 
 ## Release checklist

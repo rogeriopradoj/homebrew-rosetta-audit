@@ -27,20 +27,39 @@ bin/rosetta-audit --version
 
 ```sh
 bin/rosetta-audit --doctor
+bin/rosetta-audit --doctor --path /Applications --path "$HOME/Applications"
 ```
 
 This standalone check reads hardware and execution signals, tests
 `plutil` and `file` with synthetic plist and Mach-O data, and checks
-for the optional Swift metadata tool without launching it. On confirmed
+for the optional Swift metadata tool and `pkgutil` without launching them. On confirmed
 Apple silicon it tests the process parser against the scanner's own
-process only. It does not enumerate installed apps, collect other process
-records, check for updates or write a report.
+process only. It never opens apps, queries other processes, reads receipts,
+checks for updates or saves a report.
+
+The directory check verifies read and search permissions and attempts a
+nonrecursive listing with all names discarded. Quick and correlation
+coverage starts with `/Applications` and the user's Applications folder
+when present. Deep totals include those roots plus the configured Library
+locations. They count directories, not applications or files.
+
+Repeat `--path` to replace both sets with trusted local directories.
+Custom roots appear by argument number. Missing explicit roots, denied
+access, non-directories, final symlinks and the filesystem root count
+as gaps. Search permission allows traversal. Read permission allows
+listing. Neither guarantees access to nested files. The check does not
+change permissions or request elevated access.
+
+Absent optional default roots are counted separately. Caskroom access
+is reported independently for the two standard Homebrew prefixes or
+the configured `ROSETTA_AUDIT_CASKROOM`. Missing or inaccessible optional
+installation clues do not prevent architecture inspection.
 
 Exit 0 means the core probes passed. Exit 1 indicates a gap, including
 restricted access, conflicting signals or an Intel host where runtime
 observation does not apply. Static scanning can still work. A missing
-optional tool alone does not cause failure. Combining `--doctor` with
-other options exits 2. The check cannot establish Rosetta installation,
+optional tool alone does not cause failure. Only `--path` can accompany
+`--doctor`. Other combinations exit 2. The check cannot establish Rosetta installation,
 visibility of other processes or compatibility of any app.
 
 ### Running processes (0.6.0 or later)

@@ -64,6 +64,8 @@ doctor_probe() {
             if [[ $2 == '\007' ]]; then echo 'Mach-O x86_64'; else echo 'Mach-O arm64'; fi ;;
         swift/optional) return 1 ;;
         swift/*) return 0 ;;
+        receipts/optional) return 1 ;;
+        receipts/*) return 0 ;;
         process/blocked) echo 'private failure' >&2; return 1 ;;
         process/malformed) echo 'bad input' ;;
         process/intel|process/restricted) touch "$tmp/unexpected-probe"; return 1 ;;
@@ -72,13 +74,23 @@ doctor_probe() {
         *) return 1 ;;
     esac
 }
-declare -f doctor_probe > "$tmp/doctor-cli"
-sed 's/^doctor_probe() {/unused_probe() {/' "$cli" >> "$tmp/doctor-cli"
+doctor_listing() {
+    [[ $scenario != listing-denied ]] || return 1
+    /bin/ls "$@"
+}
+declare -f doctor_probe doctor_listing > "$tmp/doctor-cli"
+mkdir -p "$tmp/Hidden/Apps" "$tmp/Hidden/Tools" "$tmp/Hidden/Caskroom"
+# shellcheck disable=SC2016
+sed -e 's/^doctor_probe() {/unused_probe() {/' -e 's|^application_root=/Applications|application_root="$HOME/Apps"|' \
+    -e 's|^deep_locations=(/Library/.*|deep_locations=("$HOME/Tools")|' \
+    -e 's|/bin/ls -f |doctor_listing -f |' "$cli" >> "$tmp/doctor-cli"
 doctor_case() {
-    local scenario=$1 expected=$2 rc=0 result
-    result=$(export scenario tmp; /bin/bash "$tmp/doctor-cli" --doctor 2>&1) || rc=$?
-    [[ $rc == "$expected" && $result == *"$3"* ]]
-    [[ $result != *98765* && $result != *private* && $result != *Hidden* && $result != *09:32* ]]
+    local scenario=$1 expected=$2 pattern=$3 rc=0 result
+    shift 3
+    result=$(export scenario tmp; HOME="$tmp/Hidden" ROSETTA_AUDIT_CASKROOM="$tmp/Hidden/Caskroom" \
+        /bin/bash "$tmp/doctor-cli" --doctor "$@" 2>&1) || rc=$?
+    [[ $rc == "$expected" && $result == *"$pattern"* ]]
+    [[ $result != *98765* && $result != *'private failure'* && $result != *Hidden* && $result != *09:32* && $result != *"$tmp"* ]]
 }
 doctor_case native 0 'Hardware: Apple silicon | Execution: native'
 doctor_case translated 0 'Execution: translated'
@@ -90,6 +102,32 @@ doctor_case missing-plist 1 'Plist extraction: unavailable'
 doctor_case missing-arm 1 'Mach-O detection: unavailable'
 doctor_case blocked 1 'Own process fields: unavailable'
 doctor_case malformed 1 'Own process fields: unavailable'
+doctor_case native 0 'Quick and correlation roots: 1 ready | 0 gaps | 1 optional absent'
+doctor_case native 0 'Deep roots: 2 ready | 0 gaps | 2 optional absent'
+doctor_case optional 0 'pkgutil: unavailable'
+doctor_case native 0 'Caskroom (custom prefix): ready'
+doctor_case listing-denied 1 'Custom #1: listing failed' --path "$tmp/Hidden/Apps"
+doctor_case native 1 'Custom #2: absent' --path "$tmp/Hidden/Apps" --path "$tmp/Hidden/Missing"
+doctor_case native 1 'Custom #1: filesystem root rejected' --path /
+doctor_case native 1 'Custom #1: not a directory' --path "$tmp/doctor-cli"
+doctor_case native 1 'Custom #1: symlink skipped' --path "$tmp/loop/."
+doctor_case native 0 'Deep roots: 1 ready | 0 gaps | 0 optional absent' --path "$tmp/Hidden/Apps"
+doctor_case native 2 Usage --path
+doctor_case native 2 Usage --doctor
+doctor_case native 2 Usage --json "$tmp/no-report"
+[[ ! -e $tmp/no-report ]]
+if ((EUID != 0)); then
+    chmod 100 "$tmp/Hidden/Tools"
+    doctor_case native 1 'read denied'
+    doctor_case native 1 'Deep roots: 1 ready | 1 gaps | 2 optional absent'
+    chmod 400 "$tmp/Hidden/Tools"
+    doctor_case native 1 'search denied' --path "$tmp/Hidden/Tools"
+    doctor_case native 1 'parent inaccessible' --path "$tmp/Hidden/Tools/Missing"
+    chmod 000 "$tmp/Hidden/Tools" "$tmp/Hidden/Caskroom"
+    doctor_case native 1 'read and search denied'
+    doctor_case native 0 'Caskroom (custom prefix): read and search denied' --path "$tmp/Hidden/Apps"
+    chmod 700 "$tmp/Hidden/Tools" "$tmp/Hidden/Caskroom"
+fi
 [[ ! -e $tmp/unexpected-probe ]]
 if "$cli" --doctor --snapshot "$tmp/no-snapshot" 2>/dev/null; then exit 1; else [[ $? == 2 ]]; fi
 if "$cli" --running --doctor 2>/dev/null; then exit 1; else [[ $? == 2 ]]; fi
@@ -643,11 +681,10 @@ check_scan 0 'No changes detected.' --compare "$before" "$before"
 mkdir -p "$tmp/home/Library/Audio/Plug-Ins" "$tmp/home/Apps"
 # The isolated copy must expand HOME at run time.
 # shellcheck disable=SC2016
-sed -e 's|roots=(/Applications)|roots=("$HOME/Apps")|' -e 's|for dir in /Library/.*; do|for dir in "$HOME/Library/Audio/Plug-Ins"; do|' "$cli" > "$tmp/defaults"
+sed -e 's|^application_root=/Applications|application_root="$HOME/Apps"|' -e 's|^deep_locations=(/Library/.*|deep_locations=()|' "$cli" > "$tmp/defaults"
 # shellcheck disable=SC2016
-grep -Fq 'roots=("$HOME/Apps")' "$tmp/defaults"
-# shellcheck disable=SC2016
-grep -Fq 'for dir in "$HOME/Library/Audio/Plug-Ins"; do' "$tmp/defaults"
+grep -Fq 'application_root="$HOME/Apps"' "$tmp/defaults"
+grep -Fq 'deep_locations=()' "$tmp/defaults"
 HOME="$tmp/home" /bin/bash "$tmp/defaults" --snapshot "$tmp/default.ra1" >/dev/null
 HOME="$tmp/home" /bin/bash "$tmp/defaults" --compare "$tmp/default.ra1" --json "$tmp/default.json"
 check_scan 2 Usage --compare "$before" --snapshot "$tmp/unused" --json -

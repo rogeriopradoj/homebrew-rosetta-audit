@@ -10,8 +10,10 @@ usage() {
        rosetta-audit [scan options] [--json FILE] [--markdown FILE] [--include-names]
        rosetta-audit --running [--grouped] [--include-names | --summary] [--samples N] [--interval SEC]
        rosetta-audit --running --correlate [--path DIR]... [--include-names | --summary] [--samples N] [--interval SEC]
-       rosetta-audit --doctor | --help | --version
---doctor checks local scanner capabilities without scanning applications.
+       rosetta-audit --doctor [--path DIR]...
+       rosetta-audit --help | --version
+--doctor checks tools and root access without inspecting applications.
+Repeat --path to replace default scan roots. Custom paths are numbered.
 --running defaults to one sample. Use --samples 1-3600. For repeated readings,
 --interval sets the pause in seconds (1-3600, default 1).
 Runtime modes accept --json and --markdown. Runtime JSON uses schema v2.
@@ -66,6 +68,93 @@ running_rows() {
     }
     END { printf "S\t%d\t%d\t%d\t%d\n",seen,bad,paths,apps }'
 }
+# Shared with discovery. Optional defaults only participate when present.
+application_root=/Applications
+deep_locations=(/Library/{Audio/Plug-Ins,Extensions,DriverExtensions,PrivilegedHelperTools} "/Library/Internet Plug-Ins")
+if [[ -n ${HOME-} ]]; then deep_locations+=("$HOME/Library/Audio/Plug-Ins"); fi
+cask_locations=(/opt/homebrew/Caskroom /usr/local/Caskroom)
+if [[ -n ${ROSETTA_AUDIT_CASKROOM-} ]]; then cask_locations=("$ROSETTA_AUDIT_CASKROOM"); fi
+
+normalize_root() {
+    # Strip trailing dot components before testing the final link.
+    while [[ $root != / ]]; do
+        case $root in
+            */) root=${root%/} ;;
+            */.) root=${root%.} ;;
+            *) break ;;
+        esac
+    done
+}
+
+# Only check entry to the root and a nonrecursive listing. Discard all names.
+directory_state() {
+    local root=$1 parent
+    normalize_root
+    if [[ -L $root ]]; then echo 'symlink skipped'
+    elif [[ ! -e $root ]]; then
+        parent=${root%/*}
+        while [[ -n $parent && ! -e $parent && ! -L $parent ]]; do parent=${parent%/*}; done
+        if [[ ! -d ${parent:-/} || ! -x ${parent:-/} ]]; then echo 'parent inaccessible'
+        else echo 'absent'; fi
+    elif [[ ! -d $root ]]; then echo 'not a directory'
+    elif [[ $root -ef / ]]; then echo 'filesystem root rejected'
+    elif [[ ! -r $root && ! -x $root ]]; then echo 'read and search denied'
+    elif [[ ! -x $root ]]; then echo 'search denied'
+    elif [[ ! -r $root ]]; then echo 'read denied'
+    elif ! /bin/ls -f "$root" >/dev/null 2>&1; then echo 'listing failed'
+    else echo 'ready'; fi
+}
+
+doctor_root() {
+    local state
+    state=$(directory_state "$1")
+    printf '  %s: %s\n' "$2" "$state"
+    case "$state/$3" in
+        ready/*) ready=$((ready+1)) ;;
+        absent/optional) absent=$((absent+1)) ;;
+        *) gaps=$((gaps+1)) ;;
+    esac
+}
+
+doctor_coverage() {
+    local ready=0 gaps=0 absent=0 index=0 dir label state
+    echo 'Scan roots (read and search access)'
+    if ((${#roots[@]})); then
+        for dir in "${roots[@]}"; do
+            index=$((index+1))
+            doctor_root "$dir" "Custom #$index" required
+        done
+    else
+        doctor_root "$application_root" 'Applications (shared)' required
+        if [[ -n ${HOME-} ]]; then doctor_root "$HOME/Applications" 'User Applications' optional; fi
+    fi
+    printf 'Quick and correlation roots: %d ready | %d gaps | %d optional absent\n' "$ready" "$gaps" "$absent"
+    if ((!${#roots[@]})); then
+        for dir in "${deep_locations[@]}"; do
+            case $dir in
+                /Library/Audio/Plug-Ins|/Library/Extensions|/Library/DriverExtensions|/Library/PrivilegedHelperTools|"/Library/Internet Plug-Ins")
+                    label="System ${dir#/Library/}" ;;
+                *) label='User Audio/Plug-Ins' ;;
+            esac
+            doctor_root "$dir" "$label" optional
+        done
+    fi
+    printf 'Deep roots: %d ready | %d gaps | %d optional absent\n' "$ready" "$gaps" "$absent"
+    echo 'Optional installation clues'
+    if doctor_probe receipts 2>/dev/null; then echo '  pkgutil: present'; else echo '  pkgutil: unavailable'; fi
+    for dir in "${cask_locations[@]}"; do
+        case $dir in
+            /opt/homebrew/Caskroom) label='Apple silicon prefix' ;;
+            /usr/local/Caskroom) label='Intel prefix' ;;
+            *) label='custom prefix' ;;
+        esac
+        state=$(directory_state "$dir")
+        printf '  Caskroom (%s): %s\n' "$label" "$state"
+    done
+    echo 'Root access does not guarantee access to nested files. No permissions changed.'
+    ((gaps == 0))
+}
+
 # Use fixed system tools and synthetic data. Never invoke package managers
 # or developer tool shims, and do not enumerate other processes.
 doctor_probe() {
@@ -82,6 +171,7 @@ doctor_probe() {
                 /usr/bin/file -b - ;;
         process) /bin/ps -ww -p "$$" -o flags=,pid=,lstart=,comm= ;;
         swift) [[ -x /Library/Developer/CommandLineTools/usr/bin/otool ]] ;;
+        receipts) [[ -x /usr/sbin/pkgutil ]] ;;
         *) return 1 ;;
     esac
 }
@@ -112,6 +202,7 @@ doctor_report() {
     printf 'Static probes | Plist extraction: %s | Mach-O detection: %s\n' "$plist" "$macho"
     printf 'Runtime probe | Own process fields: %s\n' "$process"
     printf 'Optional Swift metadata tool: %s\n' "$swift"
+    doctor_coverage || status=1
     if [[ $plist != ready || $macho != ready ]]; then
         echo 'Static checks incomplete. Review plutil and file support.'
         status=1
@@ -123,12 +214,6 @@ doctor_report() {
     echo 'These checks do not establish app compatibility, translation history or full process visibility.'
     return "$status"
 }
-if [[ ${1-} == --doctor ]]; then
-    (($# == 1)) || invalid
-    [[ $OSTYPE == darwin* ]] || { echo 'Requires macOS' >&2; exit 2; }
-    doctor_report
-    exit $?
-fi
 # Inspect bundle metadata once per distinct translated instance.
 running_roles() {
     local tag path owner role exe main plist
@@ -357,6 +442,7 @@ correlate_report() {
     }'
 }
 running=0
+doctor=0
 samples=0 interval=0 executive=0
 correlate=0
 case ${1-} in --version|--help|-h) (($# == 1)) || invalid ;; esac
@@ -382,6 +468,7 @@ while (($#)); do
         --help|-h) [[ $OPT == "$1" ]] || invalid; usage; exit ;;
         --version) [[ $OPT == "$1" ]] || invalid; echo "rosetta-audit $release"; exit ;;
         --running) ((running)) && invalid; running=1 ;;
+        --doctor) ((doctor)) && invalid; doctor=1 ;;
         --samples|--interval)
             (($#>=2)) || invalid
             [[ $2 =~ ^[1-9][0-9]{0,3}$ ]] || invalid
@@ -441,7 +528,7 @@ while (($#)); do
     shift
 done
 if ((running)); then
-    ((deep || quick || (summary && named) || research || intel || tracking)) && invalid
+    ((doctor || deep || quick || (summary && named) || research || intel || tracking)) && invalid
     ((interval && samples<2)) && invalid
     ((samples)) || samples=1
     ((interval)) || interval=1
@@ -465,9 +552,14 @@ if ((summary && !research)); then deep=1; fi
 (( research && (deep || tracking) )) && invalid
 (( !running && ( (quick && deep) || (summary && (grouped || details)) ) )) && invalid
 [[ $OSTYPE == darwin* ]] || { echo 'Requires macOS' >&2; exit 2; }
-if ((details)) && [[ -n ${ROSETTA_AUDIT_CASKROOM-} ]]; then
+if ((details || doctor)) && [[ -n ${ROSETTA_AUDIT_CASKROOM-} ]]; then
     [[ $ROSETTA_AUDIT_CASKROOM == /* && ${ROSETTA_AUDIT_CASKROOM##*/} == Caskroom ]] ||
         { echo 'Expected an absolute path ending in /Caskroom' >&2; exit 2; }
+fi
+if ((doctor)); then
+    ((quick || deep || intel || research || summary || exporting || tracking || running)) && invalid
+    doctor_report
+    exit $?
 fi
 # Versioned TSV. Fields are escaped by Bash and never evaluated as shell input.
 record() {
@@ -664,10 +756,10 @@ if ((!exporting && !correlate)) && [[ $arm == 0 ]]; then
     echo 'Intel Mac: Rosetta migration applies to Apple silicon.'
 fi
 if ((${#roots[@]} == 0)); then
-    roots=(/Applications)
+    roots=("$application_root")
     if [[ -n ${HOME-} && -d $HOME/Applications ]]; then roots+=("$HOME/Applications"); fi
     if ((deep && !correlate)); then
-        for dir in /Library/{Audio/Plug-Ins,Extensions,DriverExtensions,PrivilegedHelperTools} "/Library/Internet Plug-Ins" "${HOME:-/nonexistent}/Library/Audio/Plug-Ins"; do
+        for dir in "${deep_locations[@]}"; do
             if [[ -d $dir ]]; then roots+=("$dir"); fi
         done
     fi
@@ -810,9 +902,8 @@ display_text() {
 }
 
 installed_records() {
-    local room rooms=(/opt/homebrew/Caskroom /usr/local/Caskroom)
-    if [[ -n ${ROSETTA_AUDIT_CASKROOM-} ]]; then rooms=("$ROSETTA_AUDIT_CASKROOM"); fi
-    for room in "${rooms[@]}"; do
+    local room
+    for room in "${cask_locations[@]}"; do
         case $1 in
             cask_links) cask_links "$room" ;;
             cask_packages) cask_packages "$room" ;;
@@ -1284,14 +1375,7 @@ scan() {
 discover() {
     local root failed=0
     for root in "${roots[@]}"; do
-        # Strip trailing dot components before testing the final link.
-        while [[ $root != / ]]; do
-            case $root in
-                */) root=${root%/} ;;
-                */.) root=${root%.} ;;
-                *) break ;;
-            esac
-        done
+        normalize_root
         if [[ -L $root || ! -d $root || $root -ef / ]]; then
             printf 'Skipped invalid root %q\n' "$root" >&2
             failed=1
